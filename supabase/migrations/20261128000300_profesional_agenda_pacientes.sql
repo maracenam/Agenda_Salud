@@ -9,8 +9,7 @@ alter table public.perfiles
 create index on public.perfiles (registrado_por) where registrado_por is not null;
 
 -- La profesional ve también a las pacientes que ella registró, aunque aún no tengan cita.
-drop policy "profesional ve a sus pacientes" on public.perfiles;
-create policy "profesional ve a sus pacientes" on public.perfiles for select to authenticated
+alter policy "profesional ve a sus pacientes" on public.perfiles
   using (
     registrado_por = (select auth.uid())
     or exists (select 1 from public.citas c where c.paciente_id = perfiles.id and c.profesional_id = (select auth.uid()))
