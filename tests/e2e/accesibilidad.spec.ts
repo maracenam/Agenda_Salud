@@ -16,6 +16,7 @@ test.describe("páginas con sesión", () => {
   let pro = "";
   let pac = "";
   let pacId = "";
+  let lunesFecha = "";
   test.beforeAll(async () => {
     const { profesionalLista, crearCuenta, lunes } = await import("../integracion/apoyo");
     const p = await profesionalLista("kinesiologia", "Kati Kinesióloga");
@@ -29,6 +30,7 @@ test.describe("páginas con sesión", () => {
     pro = p.email;
     pac = a.email;
     pacId = a.id;
+    lunesFecha = lunes(9).fecha;
   });
 
   async function entrar(page: import("@playwright/test").Page, email: string) {
@@ -41,7 +43,7 @@ test.describe("páginas con sesión", () => {
 
   test("panel profesional sin fallas WCAG AA", async ({ page }, info) => {
     await entrar(page, pro);
-    for (const ruta of ["/panel", "/panel/pacientes", `/panel/pacientes/${pacId}`, "/panel/derivaciones", "/panel/indicadores", "/panel/perfil", "/panel/servicios"]) {
+    for (const ruta of ["/panel", "/panel/pacientes", `/panel/pacientes/${pacId}`, "/panel/derivaciones", "/panel/indicadores", "/panel/perfil", "/panel/servicios", "/panel/citas/nueva", `/panel/citas/nueva?paciente=${pacId}&fecha=${lunesFecha}`, "/panel/citas/nueva?paciente=nueva"]) {
       await page.goto(ruta);
       if (process.env.CAPTURAS) await page.screenshot({ path: `test-results/capturas/${info.project.name}${ruta.replace(/\//g, "_").replace(/_[0-9a-f-]{36}/, "_ficha")}.png`, fullPage: true });
       const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();

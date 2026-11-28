@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { crearClienteAdmin } from "@/lib/supabase/admin";
 import { formatoFechaHora } from "@/lib/fechas";
 
-export type TipoAviso = "confirmacion" | "cancelacion" | "reprogramacion" | "recordatorio";
+export type TipoAviso = "confirmacion" | "agendada" | "cancelacion" | "reprogramacion" | "recordatorio";
 
 type Email = { para: string; asunto: string; html: string };
 
@@ -100,6 +100,18 @@ export function correos(c: CitaAviso, tipo: TipoAviso): Email[] {
       lista.push({ para: paraPaciente, asunto: `Cita confirmada: ${cuando}`, html: plantilla("Tu cita está confirmada", `<p>Hola ${esc(pac)},</p>${detalle}`, enlacePac) });
     if (paraPro)
       lista.push({ para: paraPro, asunto: `Nueva reserva: ${limpiarAsunto(pac)}, ${cuando}`, html: plantilla("Tienes una nueva reserva", `<p>${esc(pac)} reservó:</p>${detalle}`, enlacePro) });
+  } else if (tipo === "agendada") {
+    // CU-12: la profesional agendó la hora desde su panel. Solo se avisa a la paciente.
+    if (paraPaciente)
+      lista.push({
+        para: paraPaciente,
+        asunto: `${limpiarAsunto(pro)} te agendó una hora: ${cuando}`,
+        html: plantilla(
+          "Tienes una hora agendada",
+          `<p>Hola ${esc(pac)}, ${esc(pro)} te agendó esta hora:</p>${detalle}<p>¿Aún no tienes cuenta en Agenda Salud? <a href="${SITIO}/registro" style="color:#6b2f5e">Créala con este mismo correo</a> para ver, cambiar o cancelar tu hora y recibir el recordatorio.</p>`,
+          enlacePac,
+        ),
+      });
   } else if (tipo === "cancelacion") {
     if (paraPaciente)
       lista.push({ para: paraPaciente, asunto: `Cita cancelada: ${cuando}`, html: plantilla("Tu cita fue cancelada", `<p>Hola ${esc(pac)}, esta cita quedó cancelada:</p>${detalle}`, { texto: "Reservar otra hora", url: `${SITIO}/profesionales` }) });

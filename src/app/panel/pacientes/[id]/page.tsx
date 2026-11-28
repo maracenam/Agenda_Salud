@@ -103,6 +103,7 @@ export default async function FichaPaciente({ params, searchParams }: PageProps<
               {paciente.email && <div className="flex gap-1.5"><dt className="sr-only">Correo</dt><dd><a className="hover:text-tinta hover:underline" href={`mailto:${paciente.email}`}>{paciente.email}</a></dd></div>}
             </dl>
           </div>
+          <Link className="btn ml-auto" href={`/panel/citas/nueva?paciente=${paciente.id}`}>Agendar cita</Link>
         </div>
       </div>
 

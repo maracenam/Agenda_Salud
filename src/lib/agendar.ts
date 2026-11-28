@@ -1,0 +1,124 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { mensajeError } from "@/lib/errores";
+import { validarRut } from "@/lib/rut";
+
+/**
+ * CU-12: la profesional agenda una cita para su paciente desde el panel.
+ * La paciente puede ser una que ya atiende o una nueva que registra en el momento.
+ */
+
+export type DatosPacienteNueva = { nombre: string; email: string | null; telefono: string | null; rut: string | null };
+
+/** Dominio reservado (RFC 2606): las pacientes sin correo nunca reciben emails ni pueden ingresar con él. */
+export const DOMINIO_SIN_CORREO = "sin-correo.agendasalud.invalid";
+
+export const correoSinCuenta = (sufijo: string) => `paciente-${sufijo}@${DOMINIO_SIN_CORREO}`;
+
+/** Formato 12.345.678-K a partir de un RUT válido escrito con o sin puntos y guion. */
+export function formatearRut(rut: string) {
+  const limpio = rut.replace(/[.\-\s]/g, "").toUpperCase();
+  const cuerpo = limpio.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${cuerpo}-${limpio.slice(-1)}`;
+}
+
+/** Valida los datos de una paciente nueva. Solo el nombre es obligatorio. */
+export function validarPacienteNueva(entrada: {
+  nombre?: unknown;
+  email?: unknown;
+  telefono?: unknown;
+  rut?: unknown;
+}): { ok: true; datos: DatosPacienteNueva } | { ok: false; error: string } {
+  const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const nombre = texto(entrada.nombre).replace(/\s+/g, " ");
+  const email = texto(entrada.email).toLowerCase();
+  const telefono = texto(entrada.telefono);
+  const rut = texto(entrada.rut);
+  if (nombre.length < 3 || nombre.length > 120) return { ok: false, error: "Escribe el nombre completo de tu paciente." };
+  if (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || email.endsWith(`@${DOMINIO_SIN_CORREO}`)))
+    return { ok: false, error: "Revisa el correo de tu paciente, o déjalo en blanco." };
+  if (telefono && !/^\+?[\d\s()-]{8,20}$/.test(telefono)) return { ok: false, error: "Revisa el teléfono: solo números, con o sin +56." };
+  if (rut && !validarRut(rut)) return { ok: false, error: "El RUT no es válido. Revisa el dígito verificador." };
+  return {
+    ok: true,
+    datos: { nombre, email: email || null, telefono: telefono || null, rut: rut ? formatearRut(rut) : null },
+  };
+}
+
+type Resultado = { ok: true; citaId: string; pacienteId: string; nueva: boolean } | { ok: false; error: string };
+
+/**
+ * Registra a una paciente nueva con el cliente de servidor (service role). La cuenta queda
+ * sin contraseña: si tiene correo, la paciente puede crear su cuenta después con ese mismo
+ * correo y verá sus citas. Si no tiene, se usa un correo reservado que nunca recibe nada.
+ */
+export async function registrarPacienteNueva(
+  admin: SupabaseClient,
+  profesionalId: string,
+  datos: DatosPacienteNueva,
+): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const { data, error } = await admin.auth.admin.createUser({
+    email: datos.email ?? correoSinCuenta(crypto.randomUUID()),
+    // Sin correo: la cuenta no se puede reclamar. Con correo: queda sin confirmar, para que
+    // solo quien abra ese buzón pueda activarla al registrarse.
+    email_confirm: !datos.email,
+    user_metadata: { rol: "paciente", nombre: datos.nombre, telefono: datos.telefono ?? "", rut: datos.rut ?? "" },
+  });
+  if (error || !data.user) {
+    if (error?.code === "email_exists" || error?.status === 422)
+      return { ok: false, error: "Ese correo ya tiene una cuenta en Agenda Salud. Si ya es tu paciente, búscala en la lista; si no, compártele tu página para que reserve." };
+    return { ok: false, error: "No pudimos registrar a tu paciente. Intenta de nuevo." };
+  }
+  const id = data.user.id;
+  const { error: e2 } = await admin
+    .from("perfiles")
+    .update({ registrado_por: profesionalId, email: datos.email, telefono: datos.telefono, rut: datos.rut })
+    .eq("id", id);
+  if (e2) {
+    await admin.auth.admin.deleteUser(id);
+    return { ok: false, error: "No pudimos registrar a tu paciente. Intenta de nuevo." };
+  }
+  return { ok: true, id };
+}
+
+/**
+ * Crea la cita con la sesión de la profesional: la función agendar_paciente revisa en la
+ * base de datos que la paciente sea suya, que la prestación sea suya y que el bloque esté libre.
+ * Si la paciente era nueva y la cita no se pudo crear, se borra su registro para no dejar cuentas sueltas.
+ */
+export async function agendarCita(args: {
+  supabase: SupabaseClient;
+  admin: SupabaseClient | null;
+  profesionalId: string;
+  paciente: { tipo: "existente"; id: string } | { tipo: "nueva"; datos: DatosPacienteNueva };
+  servicio: string;
+  inicio: string;
+  motivo?: string | null;
+}): Promise<Resultado> {
+  const { supabase, admin, profesionalId, paciente, servicio, inicio, motivo } = args;
+  if (!servicio) return { ok: false, error: "Elige una prestación." };
+  if (!inicio || Number.isNaN(Date.parse(inicio))) return { ok: false, error: "Elige una hora." };
+
+  let pacienteId: string;
+  if (paciente.tipo === "existente") {
+    if (!/^[0-9a-f-]{36}$/i.test(paciente.id)) return { ok: false, error: "Elige a tu paciente." };
+    pacienteId = paciente.id;
+  } else {
+    if (!admin) return { ok: false, error: "Falta configurar el servidor para registrar pacientes nuevas. Avísale a soporte." };
+    const r = await registrarPacienteNueva(admin, profesionalId, paciente.datos);
+    if (!r.ok) return r;
+    pacienteId = r.id;
+  }
+
+  const { data, error } = await supabase.rpc("agendar_paciente", {
+    p_paciente: pacienteId,
+    p_servicio: servicio,
+    p_inicio: inicio,
+    p_motivo: motivo ?? null,
+  });
+  if (error || !data) {
+    if (paciente.tipo === "nueva" && admin) await admin.auth.admin.deleteUser(pacienteId);
+    return { ok: false, error: mensajeError(error) };
+  }
+  return { ok: true, citaId: (data as { id: string }).id, pacienteId, nueva: paciente.tipo === "nueva" };
+}
