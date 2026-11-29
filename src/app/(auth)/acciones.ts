@@ -38,7 +38,7 @@ export async function registrar(formData: FormData) {
     const validas = (await cargarEspecialidades()).map((e) => e.slug);
     if (!validas.includes(especialidad)) volver(base, "error", "Elige tu especialidad.");
   }
-  if (password.length < 8) volver(base, "error", "La contraseña debe tener al menos 8 caracteres.");
+  if (password.length < 10) volver(base, "error", "La contraseña debe tener al menos 10 caracteres.");
   if (!formData.get("acepta")) volver(base, "error", "Debes aceptar el tratamiento de tus datos para continuar.");
 
   const origen = (await headers()).get("origin") ?? process.env.NEXT_PUBLIC_SITE_URL ?? "";
@@ -56,7 +56,7 @@ export async function registrar(formData: FormData) {
       error.code === "user_already_exists"
         ? "Ya existe una cuenta con ese email."
         : error.code === "weak_password"
-          ? "Elige una contraseña más segura: al menos 8 caracteres, que no sea fácil de adivinar."
+          ? "Elige una contraseña más segura: al menos 10 caracteres, que no sea fácil de adivinar."
           : error.code === "over_email_send_rate_limit" || error.status === 429
             ? "Demasiados intentos. Espera unos minutos e intenta de nuevo."
             : "No pudimos crear la cuenta. Revisa los datos e intenta de nuevo.";
