@@ -1,6 +1,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
+// Sin animaciones: axe mide el contraste en el instante y una cifra a medio aparecer da un falso positivo.
+test.use({ contextOptions: { reducedMotion: "reduce" } });
+
 /** QA de accesibilidad (WCAG 2.1 AA) en las páginas públicas, con axe-core. */
 for (const ruta of ["/", "/profesionales", "/profesionales?especialidad=psicologia", "/registro?rol=profesional", "/ingresar"]) {
   test(`sin fallas WCAG AA en ${ruta}`, async ({ page }) => {

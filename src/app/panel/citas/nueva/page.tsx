@@ -169,7 +169,7 @@ export default async function NuevaCita({ searchParams }: PageProps<"/panel/cita
                   className={`chip gap-2 ${s.id === servicio?.id ? "chip-activo" : ""}`}
                 >
                   {s.nombre}
-                  <span className={`cifra text-sm ${s.id === servicio?.id ? "text-marca-100" : "text-slate-600"}`}>{s.duracion_min} min{s.precio != null ? ` · ${formatoPrecio(s.precio)}` : ""}</span>
+                  <span className={`cifra text-sm ${s.id === servicio?.id ? "" : "text-slate-600"}`}>{s.duracion_min} min{s.precio != null ? ` · ${formatoPrecio(s.precio)}` : ""}</span>
                 </Link>
               </li>
             ))}

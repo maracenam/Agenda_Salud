@@ -282,7 +282,7 @@ export default async function Inicio() {
             </p>
           </div>
           <div className="mt-12 grid gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-start">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Comparación: planilla o WhatsApp frente a Agenda Salud">
               <table className="w-full min-w-[34rem] text-left text-[15px]">
                 <caption className="sr-only">Comparación entre llevar fichas en planilla o WhatsApp y llevarlas en Agenda Salud</caption>
                 <thead>
