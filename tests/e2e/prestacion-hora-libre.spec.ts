@@ -97,3 +97,43 @@ test("la prestación personalizada no desborda la pantalla en el celular", async
   const ancho = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(ancho).toBeLessThanOrEqual(0);
 });
+
+test("si algo falla al agendar no se borra lo que ya escribió", async ({ page }, info) => {
+  const sufijo = `${s}-${info.project.name}`;
+  const correoPro = `conserva-${sufijo}@prueba.test`;
+  await profesionalConHorario(page, correoPro);
+  await page.goto(`/panel/citas/nueva?paciente=nueva&servicio=otra&duracion=45&fecha=${proximoLunes()}`);
+  await page.getByLabel("Nombre", { exact: true }).fill("Visita a domicilio");
+  await page.getByLabel(/^Precio/).fill("30.000");
+  await page.getByText("Otra hora", { exact: true }).click();
+  await page.getByLabel("Hora de inicio").fill("18:30");
+  await page.getByLabel("Nombre completo").fill("Rosa Conserva");
+  await page.getByLabel(/^Teléfono/).fill("+56 9 8765 4321");
+
+  // El RUT mal escrito se avisa junto al campo, sin enviar
+  await page.getByLabel(/^RUT/).fill("12.345.678-9");
+  await page.getByLabel(/^RUT/).blur();
+  await expect(page.getByText("El RUT no es válido. Revisa el dígito verificador.")).toBeVisible();
+  await page.getByRole("button", { name: "Agendar cita" }).click();
+  await expect(page.getByLabel(/^RUT/)).toBeFocused();
+  await page.getByLabel(/^RUT/).fill("12.345.678-5");
+  await expect(page.getByText("El RUT no es válido")).toHaveCount(0);
+
+  // Un error que solo detecta el servidor (correo con cuenta) tampoco borra nada
+  await page.getByLabel(/^Correo/).fill(correoPro);
+  await page.getByRole("button", { name: "Agendar cita" }).click();
+  await expect(page.getByRole("alert").first()).toContainText("Ese correo ya tiene una cuenta");
+  await expect(page.getByLabel("Nombre completo")).toHaveValue("Rosa Conserva");
+  await expect(page.getByLabel(/^Teléfono/)).toHaveValue("+56 9 8765 4321");
+  await expect(page.getByLabel(/^RUT/)).toHaveValue("12.345.678-5");
+  await expect(page.getByLabel("Nombre", { exact: true })).toHaveValue("Visita a domicilio");
+  await expect(page.getByLabel(/^Precio/)).toHaveValue("30.000");
+  await expect(page.getByLabel("Hora de inicio")).toHaveValue("18:30");
+  await captura(page, "error-conserva-datos", info.project.name);
+
+  // Corrige el correo y agenda
+  await page.getByLabel(/^Correo/).fill(`rosa-conserva-${sufijo}@prueba.test`);
+  await page.getByRole("button", { name: "Agendar cita" }).click();
+  await expect(page).toHaveURL(/\/panel\?fecha=.*&cita=/);
+  await expect(page.getByRole("region", { name: "Cita elegida" })).toContainText("Visita a domicilio");
+});

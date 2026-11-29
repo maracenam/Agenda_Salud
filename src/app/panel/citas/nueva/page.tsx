@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Aviso } from "@/components/aviso";
 import { FlechaAtras, Lupa } from "@/components/marca";
+import { CamposPacienteNueva } from "@/components/campos-paciente-nueva";
 import { PrestacionPersonalizada } from "@/components/prestacion-personalizada";
 import { SelectorBloques } from "@/components/selector-bloques";
 import { moduloDe } from "@/lib/especialidades";
@@ -110,32 +111,7 @@ export default async function NuevaCita({ searchParams }: PageProps<"/panel/cita
     : pacientes
   ).slice(0, 30);
 
-  const camposNueva = (
-    <fieldset className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4 sm:p-5">
-      <legend className="px-1 text-lg font-bold">Datos de tu paciente</legend>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <label className="etiqueta" htmlFor="nombre">Nombre completo</label>
-          <input className="campo" id="nombre" name="nombre" required minLength={3} maxLength={120} autoComplete="off" />
-        </div>
-        <div>
-          <label className="etiqueta" htmlFor="email">Correo <span className="font-normal text-slate-500">(opcional)</span></label>
-          <input className="campo" id="email" name="email" type="email" maxLength={254} autoComplete="off" />
-        </div>
-        <div>
-          <label className="etiqueta" htmlFor="telefono">Teléfono <span className="font-normal text-slate-500">(opcional)</span></label>
-          <input className="campo" id="telefono" name="telefono" type="tel" inputMode="tel" maxLength={20} placeholder="+56 9 1234 5678" autoComplete="off" />
-        </div>
-        <div>
-          <label className="etiqueta" htmlFor="rut">RUT <span className="font-normal text-slate-500">(opcional)</span></label>
-          <input className="campo" id="rut" name="rut" maxLength={12} placeholder="12.345.678-5" autoComplete="off" />
-        </div>
-      </div>
-      <p className="text-sm text-slate-600">
-        Con correo le llega la confirmación y el recordatorio, y puede crear su cuenta con ese correo para ver sus citas.
-      </p>
-    </fieldset>
-  );
+  const camposNueva = <CamposPacienteNueva />;
 
   return (
     <div className="max-w-3xl space-y-6">

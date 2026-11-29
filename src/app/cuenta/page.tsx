@@ -2,6 +2,7 @@ import { Aviso } from "@/components/aviso";
 import { requerirSesion } from "@/lib/sesion";
 import { guardarCuenta } from "./acciones";
 import { CampoPrevision } from "@/components/campo-prevision";
+import { Formulario } from "@/components/formulario";
 
 export const metadata = { title: "Mi cuenta" };
 
@@ -14,7 +15,7 @@ export default async function Cuenta({ searchParams }: PageProps<"/cuenta">) {
         <h1 className="titulo">Mis datos</h1>
         <p className="mt-1 mb-6 text-[15px] text-slate-600">Tu profesional los ve al atenderte. El RUT y la fecha de nacimiento van a tu ficha.</p>
         <Aviso error={sp.error} ok={sp.ok} />
-        <form action={guardarCuenta} className="rounded-xl border border-slate-200 bg-white">
+        <Formulario action={guardarCuenta} className="rounded-xl border border-slate-200 bg-white">
           <div className="space-y-4 p-6">
             <div>
               <p className="etiqueta">Correo</p>
@@ -43,7 +44,7 @@ export default async function Cuenta({ searchParams }: PageProps<"/cuenta">) {
           <div className="rounded-b-xl border-t border-slate-200 bg-slate-50 px-6 py-4">
             <button className="btn">Guardar cambios</button>
           </div>
-        </form>
+        </Formulario>
       </div>
     </div>
   );

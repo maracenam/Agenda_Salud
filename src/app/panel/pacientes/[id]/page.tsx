@@ -8,6 +8,7 @@ import { edadAnios } from "@/lib/calculos";
 import { datosDelModulo, moduloDe, type Campo, type Datos } from "@/lib/especialidades";
 import { requerirProfesional } from "@/lib/sesion";
 import { derivarPaciente, guardarFicha, registrarAtencion } from "../../acciones";
+import { Formulario } from "@/components/formulario";
 
 export const metadata = { title: "Ficha clínica" };
 
@@ -135,7 +136,7 @@ export default async function FichaPaciente({ params, searchParams }: PageProps<
                 {citaActual ? <>Cita del <span className="mayus inline">{formatoFechaHora(citaActual.inicio)}</span></> : "Con fecha de hoy"}
               </p>
             </div>
-            <form action={registrarAtencion} className="grid gap-4 p-5 sm:grid-cols-2">
+            <Formulario action={registrarAtencion} limpiarAlGuardar className="grid gap-4 p-5 sm:grid-cols-2">
               <input type="hidden" name="paciente" value={pacienteId} />
               {citaActual && <input type="hidden" name="cita" value={citaActual.id} />}
               <div className="sm:col-span-2">
@@ -163,7 +164,7 @@ export default async function FichaPaciente({ params, searchParams }: PageProps<
                 <button className="btn">Guardar atención</button>
                 {citaActual && <p className="text-sm text-slate-600">La cita quedará marcada como atendida.</p>}
               </div>
-            </form>
+            </Formulario>
           </section>
 
           <section>
@@ -202,7 +203,7 @@ export default async function FichaPaciente({ params, searchParams }: PageProps<
         </div>
 
         <div className="space-y-6">
-          <form action={guardarFicha} className="rounded-xl border border-slate-200 bg-white">
+          <Formulario action={guardarFicha} className="rounded-xl border border-slate-200 bg-white">
             <input type="hidden" name="paciente" value={pacienteId} />
             <div className="flex items-baseline justify-between gap-3 border-b border-slate-200 px-5 py-4">
               <h2 className="subtitulo flex items-center gap-2 self-center"><Ficha className="size-5 text-marca-700" />Ficha clínica</h2>
@@ -233,7 +234,7 @@ export default async function FichaPaciente({ params, searchParams }: PageProps<
             <div className="rounded-b-xl border-t border-slate-200 bg-slate-50 px-5 py-4">
               <button className="btn w-full">Guardar ficha</button>
             </div>
-          </form>
+          </Formulario>
 
           <details className="group rounded-xl border border-slate-200 bg-white">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
@@ -241,7 +242,7 @@ export default async function FichaPaciente({ params, searchParams }: PageProps<
               <span className="text-sm font-semibold text-marca-700 group-open:hidden">Abrir</span>
               <span className="hidden text-sm font-semibold text-slate-600 group-open:inline">Cerrar</span>
             </summary>
-            <form action={derivarPaciente} className="space-y-4 border-t border-slate-200 p-5">
+            <Formulario action={derivarPaciente} limpiarAlGuardar className="space-y-4 border-t border-slate-200 p-5">
               <input type="hidden" name="paciente" value={pacienteId} />
               <div>
                 <label className="etiqueta" htmlFor="a_profesional">Colega</label>
@@ -266,7 +267,7 @@ export default async function FichaPaciente({ params, searchParams }: PageProps<
               </div>
               <button className="btn w-full">Enviar derivación</button>
               <p className="text-sm text-slate-600">La paciente recibe un email con el enlace para reservar con tu colega.</p>
-            </form>
+            </Formulario>
           </details>
 
           <section className="rounded-xl border border-slate-200 bg-white">

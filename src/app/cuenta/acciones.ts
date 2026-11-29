@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requerirSesion } from "@/lib/sesion";
-import { volver } from "@/lib/redir";
+import { volver, fallo } from "@/lib/redir";
 import { validarRut } from "@/lib/rut";
 import { mensajeError } from "@/lib/errores";
 import { esPrevision } from "@/lib/ingresos";
@@ -10,12 +10,12 @@ import { esPrevision } from "@/lib/ingresos";
 export async function guardarCuenta(formData: FormData) {
   const { id, supabase } = await requerirSesion();
   const rut = String(formData.get("rut") ?? "").trim();
-  if (rut && !validarRut(rut)) volver("/cuenta", "error", "El RUT no es válido.");
+  if (rut && !validarRut(rut)) return fallo("El RUT no es válido.");
   const nombre = String(formData.get("nombre") ?? "").trim();
-  if (nombre.length < 3 || nombre.length > 120) volver("/cuenta", "error", "Escribe tu nombre completo.");
+  if (nombre.length < 3 || nombre.length > 120) return fallo("Escribe tu nombre completo.");
   const nacimiento = String(formData.get("fecha_nacimiento") ?? "");
   if (nacimiento && (!/^\d{4}-\d{2}-\d{2}$/.test(nacimiento) || nacimiento > new Date().toISOString().slice(0, 10)))
-    volver("/cuenta", "error", "Revisa la fecha de nacimiento.");
+    return fallo("Revisa la fecha de nacimiento.");
   const { error } = await supabase
     .from("perfiles")
     .update({
@@ -26,7 +26,7 @@ export async function guardarCuenta(formData: FormData) {
       ...previsionDe(formData),
     })
     .eq("id", id);
-  if (error) volver("/cuenta", "error", mensajeError(error));
+  if (error) return fallo(mensajeError(error));
   revalidatePath("/", "layout");
   volver("/cuenta", "ok", "Datos guardados.");
 }

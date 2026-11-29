@@ -7,6 +7,7 @@ import { esFechaValida, formatoDia, formatoHora, hoyChile, inicioDiaChile, insta
 import { nombrePrevision, type Prevision } from "@/lib/ingresos";
 import { requerirProfesional } from "@/lib/sesion";
 import { cerrarDia } from "../acciones";
+import { Formulario } from "@/components/formulario";
 
 export const metadata = { title: "Cierre del día" };
 
@@ -50,7 +51,7 @@ export default async function Cierre({ searchParams }: PageProps<"/panel/cierre"
       {filas.length === 0 ? (
         <p className="rounded-xl border border-slate-200 bg-white p-6 text-[15px] text-slate-600">No hay citas por cerrar este día. Todo quedó registrado.</p>
       ) : (
-        <form action={cerrarDia} className="rounded-xl border border-slate-200 bg-white">
+        <Formulario action={cerrarDia} className="rounded-xl border border-slate-200 bg-white">
           <input type="hidden" name="volver" value={aquí} />
           <p className="border-b border-slate-200 px-5 py-3 text-[15px] text-slate-600">Revisa lo propuesto y cambia solo lo que no calce. Al guardar, cada cita queda atendida con su cobro, o como inasistencia.</p>
           <ul className="divide-y divide-slate-200">
@@ -82,7 +83,7 @@ export default async function Cierre({ searchParams }: PageProps<"/panel/cierre"
           <div className="rounded-b-xl border-t border-slate-200 bg-slate-50 px-5 py-4">
             <button className="btn">Cerrar el día</button>
           </div>
-        </form>
+        </Formulario>
       )}
     </div>
   );
