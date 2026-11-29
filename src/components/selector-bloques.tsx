@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ElegirHora, type ContextoHoraLibre } from "@/components/elegir-hora";
 import { diaSemana, formatoDia, formatoHora, hoyChile, sumarDias } from "@/lib/fechas";
+import { Formulario } from "@/components/formulario";
 
 type Props = {
   supabase: SupabaseClient;
@@ -15,7 +16,7 @@ type Props = {
   diasConHorario: number[];
   /** Ruta de esta página, para los enlaces de día (se agrega &fecha=) */
   rutaBase: string;
-  accion: (formData: FormData) => Promise<void>;
+  accion: (formData: FormData) => Promise<unknown>;
   ocultos: Record<string, string>;
   textoBoton?: string;
   conMotivo?: boolean;
@@ -71,7 +72,7 @@ export async function SelectorBloques({ supabase, servicioId, duracion, horaLibr
           })}
         </div>
       </div>
-      <form id={formId} action={accion} className="space-y-6">
+      <Formulario id={formId} action={accion} className="space-y-6">
         {Object.entries(ocultos).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
         ))}
@@ -103,7 +104,7 @@ export async function SelectorBloques({ supabase, servicioId, duracion, horaLibr
           </div>
         )}
         {hayHoras && <button className="btn-acento w-full sm:w-auto">{textoBoton}</button>}
-      </form>
+      </Formulario>
     </div>
   );
 }

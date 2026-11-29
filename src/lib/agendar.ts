@@ -28,24 +28,24 @@ export function validarPacienteNueva(entrada: {
   email?: unknown;
   telefono?: unknown;
   rut?: unknown;
-}): { ok: true; datos: DatosPacienteNueva } | { ok: false; error: string } {
+}): { ok: true; datos: DatosPacienteNueva } | { ok: false; error: string; campo: "nombre" | "email" | "telefono" | "rut" } {
   const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const nombre = texto(entrada.nombre).replace(/\s+/g, " ");
   const email = texto(entrada.email).toLowerCase();
   const telefono = texto(entrada.telefono);
   const rut = texto(entrada.rut);
-  if (nombre.length < 3 || nombre.length > 120) return { ok: false, error: "Escribe el nombre completo de tu paciente." };
+  if (nombre.length < 3 || nombre.length > 120) return { ok: false, error: "Escribe el nombre completo de tu paciente.", campo: "nombre" };
   if (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || email.endsWith(`@${DOMINIO_SIN_CORREO}`)))
-    return { ok: false, error: "Revisa el correo de tu paciente, o déjalo en blanco." };
-  if (telefono && !/^\+?[\d\s()-]{8,20}$/.test(telefono)) return { ok: false, error: "Revisa el teléfono: solo números, con o sin +56." };
-  if (rut && !validarRut(rut)) return { ok: false, error: "El RUT no es válido. Revisa el dígito verificador." };
+    return { ok: false, error: "Revisa el correo de tu paciente, o déjalo en blanco.", campo: "email" };
+  if (telefono && !/^\+?[\d\s()-]{8,20}$/.test(telefono)) return { ok: false, error: "Revisa el teléfono: solo números, con o sin +56.", campo: "telefono" };
+  if (rut && !validarRut(rut)) return { ok: false, error: "El RUT no es válido. Revisa el dígito verificador.", campo: "rut" };
   return {
     ok: true,
     datos: { nombre, email: email || null, telefono: telefono || null, rut: rut ? formatearRut(rut) : null },
   };
 }
 
-type Resultado = { ok: true; citaId: string; pacienteId: string; nueva: boolean } | { ok: false; error: string };
+type Resultado = { ok: true; citaId: string; pacienteId: string; nueva: boolean } | { ok: false; error: string; campo?: string };
 
 /**
  * Registra a una paciente nueva con el cliente de servidor (service role). La cuenta queda
@@ -56,7 +56,7 @@ export async function registrarPacienteNueva(
   admin: SupabaseClient,
   profesionalId: string,
   datos: DatosPacienteNueva,
-): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+): Promise<{ ok: true; id: string } | { ok: false; error: string; campo?: string }> {
   const { data, error } = await admin.auth.admin.createUser({
     email: datos.email ?? correoSinCuenta(crypto.randomUUID()),
     // Sin correo: la cuenta no se puede reclamar. Con correo: queda sin confirmar, para que
@@ -68,7 +68,7 @@ export async function registrarPacienteNueva(
     // Sin datos de la paciente: solo el tipo de error, para poder diagnosticarlo en los registros.
     console.error("registrar paciente nueva: createUser falló", { nombre: error?.name, codigo: error?.code, estado: error?.status, mensaje: error?.message?.slice(0, 200) });
     if (error?.code === "email_exists" || error?.status === 422)
-      return { ok: false, error: "Ese correo ya tiene una cuenta en Agenda Salud. Si ya es tu paciente, búscala en la lista; si no, compártele tu página para que reserve." };
+      return { ok: false, campo: "email", error: "Ese correo ya tiene una cuenta en Agenda Salud. Si ya es tu paciente, búscala en la lista; si no, compártele tu página para que reserve." };
     if (error?.status === 401 || error?.status === 403 || error?.status === 0 || error?.name === "AuthRetryableFetchError")
       return { ok: false, error: "No pudimos registrar a tu paciente: falta configurar el servidor. Avísale a soporte." };
     return { ok: false, error: "No pudimos registrar a tu paciente. Intenta de nuevo." };
@@ -97,16 +97,16 @@ export function validarPrestacionPersonalizada(entrada: {
   duracion?: unknown;
   precio?: unknown;
   guardar?: unknown;
-}): { ok: true; datos: PrestacionPersonalizada } | { ok: false; error: string } {
+}): { ok: true; datos: PrestacionPersonalizada } | { ok: false; error: string; campo: "prest_nombre" | "duracion" | "prest_precio" } {
   const nombre = (typeof entrada.nombre === "string" ? entrada.nombre : "").trim().replace(/\s+/g, " ");
-  if (nombre.length < 2 || nombre.length > 120) return { ok: false, error: "Escribe el nombre de la prestación." };
+  if (nombre.length < 2 || nombre.length > 120) return { ok: false, error: "Escribe el nombre de la prestación.", campo: "prest_nombre" };
   const duracion = Number(typeof entrada.duracion === "string" || typeof entrada.duracion === "number" ? entrada.duracion : NaN);
-  if (!Number.isInteger(duracion) || duracion < 10 || duracion > 240) return { ok: false, error: "La duración debe ser entre 10 y 240 minutos." };
+  if (!Number.isInteger(duracion) || duracion < 10 || duracion > 240) return { ok: false, error: "La duración debe ser entre 10 y 240 minutos.", campo: "duracion" };
   const precioTxt = typeof entrada.precio === "string" ? entrada.precio.trim() : "";
   let precio: number | null = null;
   if (precioTxt) {
     const limpio = precioTxt.replace(/[$\s.]/g, "").replace(/,00?$/, "");
-    if (!/^\d{1,8}$/.test(limpio) || Number(limpio) > 10_000_000) return { ok: false, error: "Revisa el precio: solo números, por ejemplo 25.000." };
+    if (!/^\d{1,8}$/.test(limpio) || Number(limpio) > 10_000_000) return { ok: false, error: "Revisa el precio: solo números, por ejemplo 25.000.", campo: "prest_precio" };
     precio = Number(limpio);
   }
   const guardar = entrada.guardar === true || entrada.guardar === "on";

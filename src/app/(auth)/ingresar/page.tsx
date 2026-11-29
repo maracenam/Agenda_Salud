@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Aviso } from "@/components/aviso";
 import { ingresar } from "../acciones";
+import { Formulario } from "@/components/formulario";
 
 export const metadata = { title: "Ingresar" };
 
@@ -13,7 +14,7 @@ export default async function Ingresar({ searchParams }: PageProps<"/ingresar">)
         <h1 className="titulo">Ingresar</h1>
         <p className="mt-1 mb-6 text-[15px] text-slate-600">Con el correo con que creaste tu cuenta.</p>
         <Aviso error={sp.error} ok={sp.ok} />
-        <form action={ingresar} className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
+        <Formulario action={ingresar} className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
           <input type="hidden" name="siguiente" value={siguiente} />
           <div>
             <label className="etiqueta" htmlFor="email">Correo</label>
@@ -24,7 +25,7 @@ export default async function Ingresar({ searchParams }: PageProps<"/ingresar">)
             <input className="campo" id="password" name="password" type="password" required autoComplete="current-password" />
           </div>
           <button className="btn w-full">Ingresar</button>
-        </form>
+        </Formulario>
         <p className="mt-5 text-[15px] text-slate-600">
           ¿Primera vez?{" "}
           <Link className="enlace" href={`/registro${siguiente ? `?siguiente=${encodeURIComponent(siguiente)}` : ""}`}>Crea tu cuenta</Link>

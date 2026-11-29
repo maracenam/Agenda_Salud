@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { crearClienteServidor } from "@/lib/supabase/server";
-import { rutaSegura, volver } from "@/lib/redir";
+import { rutaSegura, volver, fallo } from "@/lib/redir";
 import { cargarEspecialidades } from "@/lib/consultas";
 
 export async function ingresar(formData: FormData) {
@@ -16,7 +16,7 @@ export async function ingresar(formData: FormData) {
     const msg = error.code === "email_not_confirmed"
       ? "Debes confirmar tu email. Revisa tu bandeja de entrada."
       : "Email o contraseña incorrectos.";
-    volver(`/ingresar${siguiente ? `?siguiente=${encodeURIComponent(siguiente)}` : ""}`, "error", msg);
+    return fallo(msg);
   }
   if (siguiente) redirect(siguiente);
   const rol = data.user?.user_metadata?.rol;
@@ -31,15 +31,14 @@ export async function registrar(formData: FormData) {
   const rol = formData.get("rol") === "profesional" ? "profesional" : "paciente";
   const especialidad = String(formData.get("especialidad") ?? "").trim();
   const siguiente = rutaSegura(formData.get("siguiente"), "");
-  const base = `/registro?rol=${rol}`;
-  if (nombre.length < 3 || nombre.length > 120) volver(base, "error", "Escribe tu nombre completo.");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) volver(base, "error", "Revisa tu correo.");
+  if (nombre.length < 3 || nombre.length > 120) return fallo("Escribe tu nombre completo.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return fallo("Revisa tu correo.");
   if (rol === "profesional") {
     const validas = (await cargarEspecialidades()).map((e) => e.slug);
-    if (!validas.includes(especialidad)) volver(base, "error", "Elige tu especialidad.");
+    if (!validas.includes(especialidad)) return fallo("Elige tu especialidad.");
   }
-  if (password.length < 10) volver(base, "error", "La contraseña debe tener al menos 10 caracteres.");
-  if (!formData.get("acepta")) volver(base, "error", "Debes aceptar el tratamiento de tus datos para continuar.");
+  if (password.length < 10) return fallo("La contraseña debe tener al menos 10 caracteres.");
+  if (!formData.get("acepta")) return fallo("Debes aceptar el tratamiento de tus datos para continuar.");
 
   const origen = (await headers()).get("origin") ?? process.env.NEXT_PUBLIC_SITE_URL ?? "";
   const supabase = await crearClienteServidor();
@@ -60,7 +59,7 @@ export async function registrar(formData: FormData) {
           : error.code === "over_email_send_rate_limit" || error.status === 429
             ? "Demasiados intentos. Espera unos minutos e intenta de nuevo."
             : "No pudimos crear la cuenta. Revisa los datos e intenta de nuevo.";
-    volver(base, "error", msg);
+    return fallo(msg);
   }
   if (!data.session) {
     volver("/ingresar", "ok", "Te enviamos un email para confirmar tu cuenta. Ábrelo y luego ingresa.");

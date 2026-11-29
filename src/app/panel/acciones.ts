@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { avisarDerivacion } from "@/lib/email";
 import { mensajeError } from "@/lib/errores";
-import { rutaSegura, volver } from "@/lib/redir";
+import { rutaSegura, volver, fallo } from "@/lib/redir";
 import { requerirProfesional } from "@/lib/sesion";
 import { inicioDiaChile } from "@/lib/fechas";
 import { leerCampos, moduloDe } from "@/lib/especialidades";
@@ -26,7 +26,7 @@ export async function guardarPerfil(formData: FormData) {
       supabase.from("servicios").select("id", { count: "exact", head: true }).eq("profesional_id", id).eq("activo", true),
       supabase.from("horarios").select("id", { count: "exact", head: true }).eq("profesional_id", id),
     ]);
-    if (!nServ || !nHor) volver("/panel/perfil", "error", "Para publicar necesitas al menos una prestación activa y un horario de atención.");
+    if (!nServ || !nHor) return fallo("Para publicar necesitas al menos una prestación activa y un horario de atención.");
   }
   const especialidad = num(formData, "especialidad_id");
   const { error } = await supabase
@@ -45,7 +45,7 @@ export async function guardarPerfil(formData: FormData) {
       publicado: publicar,
     })
     .eq("id", id);
-  if (error) volver("/panel/perfil", "error", mensajeError(error));
+  if (error) return fallo(mensajeError(error));
   revalidatePath("/panel", "layout");
   volver("/panel/perfil", "ok", publicar ? "Perfil guardado. Tu página está publicada." : "Perfil guardado.");
 }
@@ -61,11 +61,11 @@ export async function guardarServicio(formData: FormData) {
     precio: num(formData, "precio"),
     activo: formData.get("activo") !== "off",
   };
-  if (!datos.nombre) volver("/panel/servicios", "error", "Escribe el nombre de la prestación.");
+  if (!datos.nombre) return fallo("Escribe el nombre de la prestación.", "nombre");
   const { error } = servicioId
     ? await supabase.from("servicios").update(datos).eq("id", servicioId).eq("profesional_id", id)
     : await supabase.from("servicios").insert({ ...datos, profesional_id: id });
-  if (error) volver("/panel/servicios", "error", mensajeError(error));
+  if (error) return fallo(mensajeError(error));
   revalidatePath("/panel/servicios");
   volver("/panel/servicios", "ok", "Prestación guardada.");
 }
@@ -153,17 +153,17 @@ export async function atenderYCobrar(formData: FormData) {
   const { supabase } = await requerirProfesional();
   const ruta = rutaSegura(formData.get("volver"), "/panel");
   const cita = String(formData.get("cita") ?? "");
-  if (!UUID.test(cita)) volver(ruta, "error", "Cita no válida.");
+  if (!UUID.test(cita)) return fallo("Cita no válida.");
   if (formData.get("sin_cobro") === "1") {
     const { error } = await supabase.rpc("marcar_cita", { p_cita: cita, p_estado: "completada" });
-    if (error) volver(ruta, "error", mensajeError(error));
+    if (error) return fallo(mensajeError(error));
     revalidatePath("/panel", "layout");
     volver(ruta, "ok", "Cita marcada como atendida, sin cobro registrado.");
   }
   const leido = leerCobro(formData, "");
-  if ("error" in leido) volver(ruta, "error", leido.error);
+  if ("error" in leido) return fallo(leido.error);
   const { error } = await supabase.rpc("registrar_pago", { p_cita: cita, ...leido });
-  if (error) volver(ruta, "error", mensajeError(error));
+  if (error) return fallo(mensajeError(error));
   revalidatePath("/panel", "layout");
   volver(ruta, "ok", `Atendida. Cobro de ${formatoPrecio(leido.p_monto)} registrado.`);
 }
@@ -203,7 +203,7 @@ export async function cerrarDia(formData: FormData) {
     }
   }
   revalidatePath("/panel", "layout");
-  if (fallas.length) volver(ruta, "error", `${atendidas + ausentes} citas cerradas. ${fallas.length} no se pudieron guardar: ${fallas[0]}`);
+  if (fallas.length) return fallo(`${atendidas + ausentes} citas cerradas. ${fallas.length} no se pudieron guardar: ${fallas[0]}`);
   volver(ruta, "ok", `Día cerrado: ${atendidas} ${atendidas === 1 ? "atendida" : "atendidas"} y ${ausentes} sin asistir.`);
 }
 
@@ -236,11 +236,11 @@ async function moduloProfesional(supabase: Awaited<ReturnType<typeof requerirPro
 export async function guardarFicha(formData: FormData) {
   const { id, supabase } = await requerirProfesional();
   const paciente = String(formData.get("paciente") ?? "");
-  if (!UUID.test(paciente)) volver("/panel/pacientes", "error", "Paciente no válido.");
+  if (!UUID.test(paciente)) return fallo("Paciente no válido.");
   const ruta = `/panel/pacientes/${paciente}`;
   const modulo = await moduloProfesional(supabase, id);
   const leido = leerCampos(modulo.ficha, formData, "esp_");
-  if ("error" in leido) volver(ruta, "error", leido.error);
+  if ("error" in leido) return fallo(leido.error);
 
   // Se conservan los datos de otros módulos (por ejemplo, si cambió de especialidad).
   const { data: actual } = await supabase
@@ -262,7 +262,7 @@ export async function guardarFicha(formData: FormData) {
   const { error } = await supabase
     .from("fichas")
     .upsert({ profesional_id: id, paciente_id: paciente, ...datos }, { onConflict: "profesional_id,paciente_id" });
-  if (error) volver(ruta, "error", mensajeError(error));
+  if (error) return fallo(mensajeError(error));
   revalidatePath(ruta);
   volver(ruta, "ok", "Ficha guardada.");
 }
@@ -270,11 +270,11 @@ export async function guardarFicha(formData: FormData) {
 export async function registrarAtencion(formData: FormData) {
   const { id, supabase } = await requerirProfesional();
   const paciente = String(formData.get("paciente") ?? "");
-  if (!UUID.test(paciente)) volver("/panel/pacientes", "error", "Paciente no válido.");
+  if (!UUID.test(paciente)) return fallo("Paciente no válido.");
   const ruta = `/panel/pacientes/${paciente}`;
   const modulo = await moduloProfesional(supabase, id);
   const leido = leerCampos(modulo.atencion, formData, "at_");
-  if ("error" in leido) volver(ruta, "error", leido.error);
+  if ("error" in leido) return fallo(leido.error);
 
   // La cita, si viene, debe ser de esta profesional y de esta paciente.
   const citaId = txt(formData, "cita");
@@ -286,14 +286,14 @@ export async function registrarAtencion(formData: FormData) {
       .eq("profesional_id", id)
       .eq("paciente_id", paciente)
       .maybeSingle();
-    if (!cita) volver(ruta, "error", "La cita no corresponde a esta paciente.");
+    if (!cita) return fallo("La cita no corresponde a esta paciente.");
   }
 
   // La ficha debe existir: se crea vacía si hace falta
   let { data: ficha } = await supabase.from("fichas").select("id").eq("profesional_id", id).eq("paciente_id", paciente).maybeSingle();
   if (!ficha) {
     const r = await supabase.from("fichas").insert({ profesional_id: id, paciente_id: paciente }).select("id").single();
-    if (r.error) volver(ruta, "error", mensajeError(r.error));
+    if (r.error) return fallo(mensajeError(r.error));
     ficha = r.data;
   }
   const { error } = await supabase.from("atenciones").insert({
@@ -307,7 +307,7 @@ export async function registrarAtencion(formData: FormData) {
     notas: txt(formData, "notas")?.slice(0, 8000) ?? null,
     datos_especialidad: Object.keys(leido.datos).length ? { [modulo.slug]: leido.datos } : {},
   });
-  if (error) volver(ruta, "error", mensajeError(error));
+  if (error) return fallo(mensajeError(error));
   if (citaId) await supabase.rpc("marcar_cita", { p_cita: citaId, p_estado: "completada" });
   revalidatePath(ruta);
   revalidatePath("/panel");
@@ -318,12 +318,12 @@ export async function registrarAtencion(formData: FormData) {
 export async function derivarPaciente(formData: FormData) {
   const { supabase } = await requerirProfesional();
   const paciente = String(formData.get("paciente") ?? "");
-  if (!UUID.test(paciente)) volver("/panel/pacientes", "error", "Paciente no válido.");
+  if (!UUID.test(paciente)) return fallo("Paciente no válido.");
   const ruta = `/panel/pacientes/${paciente}`;
   const destino = String(formData.get("a_profesional") ?? "");
   const motivo = txt(formData, "motivo_derivacion");
-  if (!UUID.test(destino)) volver(ruta, "error", "Elige a la colega a quien derivas.");
-  if (!motivo || motivo.length < 3) volver(ruta, "error", "Escribe el motivo de la derivación.");
+  if (!UUID.test(destino)) return fallo("Elige a la colega a quien derivas.", "a_profesional");
+  if (!motivo || motivo.length < 3) return fallo("Escribe el motivo de la derivación.", "motivo_derivacion");
   const resumen = formData.get("compartir") === "on" ? txt(formData, "resumen") : null;
   const { data, error } = await supabase.rpc("derivar_paciente", {
     p_paciente: paciente,
@@ -331,7 +331,7 @@ export async function derivarPaciente(formData: FormData) {
     p_motivo: motivo.slice(0, 1000),
     p_resumen: resumen?.slice(0, 4000) ?? null,
   });
-  if (error || !data) volver(ruta, "error", mensajeError(error));
+  if (error || !data) return fallo(mensajeError(error));
   const derivacion = (data as { id: string }).id;
   await avisarDerivacion(supabase, derivacion);
   revalidatePath("/panel/derivaciones");

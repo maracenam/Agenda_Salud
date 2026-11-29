@@ -3,6 +3,7 @@ import { formatoPrecio } from "@/lib/fechas";
 import { requerirProfesional } from "@/lib/sesion";
 import { moduloDe } from "@/lib/especialidades";
 import { alternarServicio, guardarServicio } from "../acciones";
+import { Formulario } from "@/components/formulario";
 
 export const metadata = { title: "Prestaciones" };
 
@@ -11,7 +12,7 @@ type Servicio = { id: string; nombre: string; descripcion: string | null; duraci
 function FormServicio({ s, ejemplo }: { s?: Servicio; ejemplo: string }) {
   const k = s?.id ?? "nueva";
   return (
-    <form action={guardarServicio} className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_8rem_9rem] sm:items-end">
+    <Formulario action={guardarServicio} limpiarAlGuardar={!s} className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_8rem_9rem] sm:items-end">
       {s && <input type="hidden" name="id" value={s.id} />}
       {s && <input type="hidden" name="activo" value={s.activo ? "on" : "off"} />}
       <div>
@@ -33,7 +34,7 @@ function FormServicio({ s, ejemplo }: { s?: Servicio; ejemplo: string }) {
       <div className="sm:col-span-3">
         <button className="btn">{s ? "Guardar cambios" : "Agregar prestación"}</button>
       </div>
-    </form>
+    </Formulario>
   );
 }
 
@@ -98,14 +99,14 @@ export default async function Servicios({ searchParams }: PageProps<"/panel/serv
               <p className="etiqueta">Las más comunes, con su duración habitual</p>
               <div className="flex flex-wrap gap-2">
                 {sugerencias.map((s) => (
-                  <form key={s.nombre} action={guardarServicio}>
+                  <Formulario key={s.nombre} action={guardarServicio}>
                     <input type="hidden" name="nombre" value={s.nombre} />
                     <input type="hidden" name="duracion_min" value={s.duracion} />
                     <button className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold transition-colors hover:border-marca-600 hover:bg-marca-50">
                       {s.nombre}
                       <span className="cifra font-medium text-slate-500">{s.duracion} min</span>
                     </button>
-                  </form>
+                  </Formulario>
                 ))}
               </div>
             </div>

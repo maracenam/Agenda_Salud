@@ -1,6 +1,7 @@
 import { atenderYCobrar } from "@/app/panel/acciones";
 import { formatoPrecio } from "@/lib/fechas";
 import { MEDIOS, nombreMedio, type MedioPago } from "@/lib/ingresos";
+import { Formulario } from "@/components/formulario";
 
 type Pago = { medio: MedioPago; monto: number; folio_bono: string | null } | null;
 
@@ -45,21 +46,21 @@ export function CobroCita({ cita, volver, estado, sugerido, pago }: { cita: stri
           <span>Cobrado <span className="cifra font-semibold">{formatoPrecio(pago.monto)}</span> · {nombreMedio(pago.medio)}</span>
           <span className="text-sm text-marca-700 underline">Corregir</span>
         </summary>
-        <form action={atenderYCobrar} className="mt-3 space-y-3">
+        <Formulario action={atenderYCobrar} className="mt-3 space-y-3">
           {campos}
           <CamposCobro medio={pago.medio} monto={pago.monto} folio={pago.folio_bono} />
           <button className="btn-sec w-full">Guardar cobro</button>
-        </form>
+        </Formulario>
       </details>
     );
   return (
-    <form action={atenderYCobrar} className="space-y-3 rounded-lg border border-slate-200 p-3">
+    <Formulario action={atenderYCobrar} className="space-y-3 rounded-lg border border-slate-200 p-3">
       {campos}
       <CamposCobro medio={sugerido.medio} monto={sugerido.monto} />
       <button className="btn w-full">{estado === "completada" ? "Registrar cobro" : "Atendida y cobrada"}</button>
       {estado !== "completada" && (
         <button name="sin_cobro" value="1" className="w-full text-sm text-slate-600 underline hover:text-tinta">Atendida, sin registrar cobro</button>
       )}
-    </form>
+    </Formulario>
   );
 }

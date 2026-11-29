@@ -5,6 +5,7 @@ import { requerirProfesional } from "@/lib/sesion";
 import { cargarEspecialidades } from "@/lib/consultas";
 import { moduloDe } from "@/lib/especialidades";
 import { guardarPerfil } from "../acciones";
+import { Formulario } from "@/components/formulario";
 
 export const metadata = { title: "Mi perfil profesional" };
 
@@ -31,7 +32,7 @@ export default async function PerfilPro({ searchParams }: PageProps<"/panel/perf
       <Aviso error={sp.error} ok={sp.ok} />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <form action={guardarPerfil} className="rounded-xl border border-slate-200 bg-white">
+        <Formulario action={guardarPerfil} className="rounded-xl border border-slate-200 bg-white">
           <div className="space-y-6 p-5 sm:p-6">
             <fieldset>
               <legend className="mb-3 font-bold text-marca-800">Cómo te presentas</legend>
@@ -118,7 +119,7 @@ export default async function PerfilPro({ searchParams }: PageProps<"/panel/perf
           <div className="rounded-b-xl border-t border-slate-200 bg-slate-50 px-5 py-4 sm:px-6">
             <button className="btn">Guardar perfil</button>
           </div>
-        </form>
+        </Formulario>
 
         <aside aria-label="Vista previa" className="xl:sticky xl:top-8">
           <p className="mb-2 text-sm font-semibold text-slate-600">Así te ven en el buscador</p>

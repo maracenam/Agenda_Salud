@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { avisarCita } from "@/lib/email";
 import { mensajeError } from "@/lib/errores";
-import { rutaSegura, volver } from "@/lib/redir";
+import { rutaSegura, volver, fallo } from "@/lib/redir";
 import { requerirSesion } from "@/lib/sesion";
 
 export async function cancelarCita(formData: FormData) {
@@ -21,11 +21,10 @@ export async function reprogramarCita(formData: FormData) {
   const { supabase } = await requerirSesion();
   const cita = String(formData.get("cita") ?? "");
   const inicio = String(formData.get("inicio") ?? "");
-  const desde = rutaSegura(formData.get("desde"), `/mis-citas/${cita}/reprogramar`);
   const destino = rutaSegura(formData.get("volver"), "/mis-citas");
-  if (!inicio) volver(desde, "error", "Elige una hora.");
+  if (!inicio) return fallo("Elige una hora.");
   const { error } = await supabase.rpc("reprogramar_cita", { p_cita: cita, p_inicio: inicio });
-  if (error) volver(desde, "error", mensajeError(error));
+  if (error) return fallo(mensajeError(error));
   await avisarCita(supabase, cita, "reprogramacion");
   revalidatePath(destino.split("?")[0]);
   volver(destino, "ok", "La cita cambió de hora y avisamos por email.");

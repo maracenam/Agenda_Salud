@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Aviso } from "@/components/aviso";
 import { cargarEspecialidades } from "@/lib/consultas";
 import { registrar } from "../acciones";
+import { Formulario } from "@/components/formulario";
 
 export const metadata = { title: "Crear cuenta" };
 
@@ -17,7 +18,7 @@ export default async function Registro({ searchParams }: PageProps<"/registro">)
         <h1 className="titulo">Crear cuenta</h1>
         <p className="mt-1 mb-6 text-[15px] text-slate-600">Una sola cuenta, sea que reserves o que atiendas.</p>
         <Aviso error={sp.error} />
-        <form action={registrar} className="space-y-5 rounded-xl border border-slate-200 bg-white p-6">
+        <Formulario action={registrar} className="space-y-5 rounded-xl border border-slate-200 bg-white p-6">
           <input type="hidden" name="siguiente" value={siguiente} />
           <fieldset>
             <legend className="etiqueta">Voy a usarla para</legend>
@@ -72,7 +73,7 @@ export default async function Registro({ searchParams }: PageProps<"/registro">)
             Acepto que mis datos personales y de salud se usen solo para gestionar mis atenciones, según la Ley 21.719.
           </label>
           <button className="btn w-full">Crear cuenta</button>
-        </form>
+        </Formulario>
         <p className="mt-5 text-[15px] text-slate-600">
           ¿Ya tienes cuenta? <Link className="enlace" href="/ingresar">Ingresar</Link>
         </p>

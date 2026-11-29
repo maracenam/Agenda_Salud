@@ -1,10 +1,24 @@
 import { redirect } from "next/navigation";
 
-/** Redirige a `ruta` agregando ?error= o ?ok= */
-export function volver(ruta: string, tipo: "error" | "ok", mensaje: string): never {
-  const sep = ruta.includes("?") ? "&" : "?";
-  redirect(`${ruta}${sep}${tipo}=${encodeURIComponent(mensaje)}`);
+/**
+ * Redirige a `ruta` agregando ?error= o ?ok= (se quitan los anteriores). Los formularios con
+ * campos para escribir no usan ?error=: devuelven `fallo(...)` para no borrar lo escrito.
+ */
+export function volver(ruta: string, tipo: "error" | "ok", mensaje: string, campo?: string): never {
+  const [sinAncla, ancla = ""] = ruta.split("#");
+  const [camino, query = ""] = sinAncla.split("?");
+  const p = new URLSearchParams(query);
+  p.delete("error");
+  p.delete("ok");
+  p.delete("campo");
+  p.set(tipo, mensaje);
+  if (campo && /^[a-z_]{1,40}$/.test(campo)) p.set("campo", campo);
+  redirect(`${camino}?${p.toString().replace(/\+/g, "%20")}${ancla ? `#${ancla}` : ""}`);
 }
+
+/** Error que un formulario (components/formulario.tsx) muestra sin recargar ni borrar lo escrito. */
+export type Fallo = { error: string; campo?: string };
+export const fallo = (error: string, campo?: string): Fallo => (campo ? { error, campo } : { error });
 
 const BASE = "http://agenda.invalid";
 

@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { avisarCita } from "@/lib/email";
 import { mensajeError } from "@/lib/errores";
-import { volver } from "@/lib/redir";
+import { fallo } from "@/lib/redir";
 import { obtenerSesion } from "@/lib/sesion";
 import { esPrevision } from "@/lib/ingresos";
 
@@ -17,14 +17,14 @@ export async function reservar(formData: FormData) {
 
   const sesion = await obtenerSesion();
   if (!sesion) redirect(`/ingresar?siguiente=${encodeURIComponent(ruta)}`);
-  if (!inicio) volver(ruta, "error", "Elige una hora.");
+  if (!inicio) return fallo("Elige una hora.");
 
   const { data, error } = await sesion.supabase.rpc("reservar_cita", {
     p_servicio: servicio,
     p_inicio: inicio,
     p_motivo: motivo,
   });
-  if (error || !data) volver(ruta, "error", mensajeError(error));
+  if (error || !data) return fallo(mensajeError(error));
 
   // La previsión queda en el perfil de la paciente: sirve para proponer el bono al cobrar.
   const prevision = formData.get("prevision");
