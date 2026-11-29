@@ -9,6 +9,7 @@ import { inicioDiaChile } from "@/lib/fechas";
 import { leerCampos, moduloDe } from "@/lib/especialidades";
 import { formatoPrecio } from "@/lib/fechas";
 import { esMedio, leerMonto, type MedioPago } from "@/lib/ingresos";
+import { validarSemana } from "@/lib/semana";
 
 const txt = (f: FormData, k: string) => String(f.get(k) ?? "").trim() || null;
 const num = (f: FormData, k: string) => {
@@ -82,29 +83,31 @@ export async function alternarServicio(formData: FormData) {
 }
 
 // Horarios y bloqueos -----------------------------------------------------------
-export async function agregarHorario(formData: FormData) {
+/**
+ * Guarda la semana tipo completa que armó el editor arrastrable. Se llama desde el cliente
+ * y devuelve el resultado en vez de redirigir, para que el editor no pierda su estado.
+ */
+export async function guardarSemana(franjas: unknown): Promise<{ ok: string } | { error: string }> {
   const { id, supabase } = await requerirProfesional();
-  const dias = formData.getAll("dia").map(Number).filter((d) => d >= 0 && d <= 6);
-  const inicio = String(formData.get("hora_inicio") ?? "");
-  const fin = String(formData.get("hora_fin") ?? "");
-  if (dias.length === 0) volver("/panel/horarios", "error", "Elige al menos un día.");
-  if (!inicio || !fin || fin <= inicio) volver("/panel/horarios", "error", "La hora de término debe ser posterior a la de inicio.");
-  const { data: existentes } = await supabase.from("horarios").select("dia_semana, hora_inicio, hora_fin").eq("profesional_id", id).in("dia_semana", dias);
-  const choca = (existentes ?? []).some((h) => h.hora_inicio.slice(0, 5) < fin && h.hora_fin.slice(0, 5) > inicio);
-  if (choca) volver("/panel/horarios", "error", "Ese bloque se cruza con un horario que ya tienes ese día.");
-  const { error } = await supabase
-    .from("horarios")
-    .insert(dias.map((d) => ({ profesional_id: id, dia_semana: d, hora_inicio: inicio, hora_fin: fin })));
-  if (error) volver("/panel/horarios", "error", mensajeError(error));
+  const v = validarSemana(franjas);
+  if ("error" in v) return v;
+  const { error } = await supabase.rpc("guardar_semana", { p_franjas: v.filas });
+  if (error?.code === "PGRST202") {
+    // La función aún no está en esta base (migración pendiente): guardar por partes.
+    const { data: antes } = await supabase.from("horarios").select("dia_semana, hora_inicio, hora_fin").eq("profesional_id", id);
+    const borrado = await supabase.from("horarios").delete().eq("profesional_id", id);
+    if (borrado.error) return { error: mensajeError(borrado.error) };
+    const insercion = v.filas.length ? await supabase.from("horarios").insert(v.filas.map((f) => ({ ...f, profesional_id: id }))) : { error: null };
+    if (insercion.error) {
+      if (antes?.length) await supabase.from("horarios").insert(antes.map((f) => ({ ...f, profesional_id: id })));
+      return { error: "No pudimos guardar tus horarios. Revisa que ninguna franja se cruce con otra." };
+    }
+  } else if (error) {
+    return { error: mensajeError(error) };
+  }
   revalidatePath("/panel/horarios");
-  volver("/panel/horarios", "ok", "Horario agregado.");
-}
-
-export async function eliminarHorario(formData: FormData) {
-  const { id, supabase } = await requerirProfesional();
-  await supabase.from("horarios").delete().eq("id", String(formData.get("id"))).eq("profesional_id", id);
-  revalidatePath("/panel/horarios");
-  volver("/panel/horarios", "ok", "Horario eliminado. Las citas ya reservadas se mantienen.");
+  revalidatePath("/panel");
+  return { ok: v.filas.length ? "Horarios guardados. Las citas ya reservadas se mantienen." : "Guardado. Por ahora no tienes horarios de atención." };
 }
 
 export async function agregarBloqueo(formData: FormData) {
