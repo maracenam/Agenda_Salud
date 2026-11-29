@@ -30,7 +30,10 @@ async function profesionalConHorario(page: Page, email: string) {
   await expect(page.getByText("Prestación guardada.")).toBeVisible();
   await page.goto("/panel/horarios");
   await page.getByRole("button", { name: "Agregar franja" }).click();
-  await expect(page.getByText("Horario agregado.")).toBeVisible();
+  await page.getByRole("button", { name: "Lunes a viernes" }).click();
+  await page.getByRole("button", { name: "Copiar", exact: true }).click();
+  await page.getByRole("button", { name: "Guardar horarios" }).click();
+  await expect(page.getByText("Horarios guardados.")).toBeVisible();
 }
 
 async function captura(page: Page, nombre: string, proyecto: string) {
