@@ -18,6 +18,14 @@ async function enviar({ para, asunto, html }: Email): Promise<{ ok: boolean; err
     console.info(`[email simulado] a ${para}: ${asunto}`);
     return { ok: true };
   }
+  // Modo prueba: si EMAIL_PRUEBA está definido, todo correo va a esa casilla
+  // y el asunto indica a quién iba dirigido. Sirve mientras no hay dominio verificado en Resend.
+  const prueba = process.env.EMAIL_PRUEBA?.trim();
+  if (prueba) {
+    asunto = `[Prueba para ${para}] ${asunto}`;
+    html = `<p style="background:#fff3cd;padding:8px 12px;font-family:sans-serif;font-size:13px">Correo de prueba. Destinatario real: ${esc(para)}</p>${html}`;
+    para = prueba;
+  }
   try {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
