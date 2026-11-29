@@ -154,6 +154,19 @@ a {
   background-image: linear-gradient(to bottom, var(--color-slate-200) 1px, transparent 1px);
   background-size: 100% var(--hora);
 }
+/* Semana tipo editable: líneas de hora y, más tenues, de media hora. */
+.grilla-semana {
+  background-image:
+    linear-gradient(to bottom, var(--color-slate-200) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-slate-100) 1px, transparent 1px);
+  background-size:
+    100% var(--hora),
+    100% calc(var(--hora) / 2);
+}
+.grilla-semana:hover {
+  background-color: color-mix(in oklab, var(--color-marca-50) 45%, transparent);
+}
+
 .bloque-cita {
   transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 160ms ease;
 }

@@ -33,6 +33,7 @@ Agregar una especialidad nueva = una fila en `especialidades` + un módulo en `e
 | 12 | CU-12 La profesional agenda a sus pacientes | RF-03 | `/panel/citas/nueva`: paciente que ya atiende o nueva (con o sin correo), prestación y bloque libre. Función `agendar_paciente` y columna `perfiles.registrado_por` | pgTAP `cu12`, unitarias `cu12`, integrales `cu12`, E2E `agendar` en escritorio y celular |
 | 13 | CU-13 Registrar el pago al atender | Cobros | Previsión de la paciente (al reservar o en su cuenta), bonos que recibe la profesional, tabla `pagos`, `registrar_pago` (atendida + cobro en un toque) y cierre del día | pgTAP `cu13`, unitarias `cu13`, integrales, pentest, E2E cobros |
 | 14 | CU-14 Mis ingresos | Cobros | `/panel/ingresos`: cobrado del mes por medio, boletas pendientes con acceso al SII, retención estimada (Ley 21.133), exportar a Excel (CSV) | unitarias `cu13`, E2E cobros |
+| 15 | CU-15 Editar la semana tipo arrastrando | RF-05 | `/panel/horarios`: grilla semanal donde se crean, mueven y estiran franjas arrastrando (mouse, dedo y teclado), hora exacta, repetir una franja, copiar un día, deshacer y guardar todo junto con `guardar_semana` | pgTAP `cu15`, unitarias `cu15`, E2E `flujo` y `agendar` |
 
 ## Pruebas
 

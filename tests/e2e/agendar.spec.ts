@@ -35,8 +35,12 @@ async function profesionalConHorario(page: Page, email: string) {
   await page.locator("form button", { hasText: /Control|Consulta|Atención/ }).first().click();
   await expect(page.getByText("Prestación guardada.")).toBeVisible();
   await page.goto("/panel/horarios");
+  // Lunes de 09:00 a 13:00 con la hora exacta, copiado de lunes a viernes, y guardar.
   await page.getByRole("button", { name: "Agregar franja" }).click();
-  await expect(page.getByText("Horario agregado.")).toBeVisible();
+  await page.getByRole("button", { name: "Lunes a viernes" }).click();
+  await page.getByRole("button", { name: "Copiar", exact: true }).click();
+  await page.getByRole("button", { name: "Guardar horarios" }).click();
+  await expect(page.getByText("Horarios guardados.")).toBeVisible();
 }
 
 test("la profesional agenda a una paciente nueva y luego la vuelve a agendar desde su ficha", async ({ page }, info) => {
