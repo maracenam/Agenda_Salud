@@ -145,7 +145,7 @@ export async function marcarCita(formData: FormData) {
   volver(ruta, "ok", estado === "completada" ? "Cita marcada como atendida." : estado === "no_asistio" ? "Cita marcada como inasistencia." : "Cita actualizada.");
 }
 
-// Pagos (CU-12) -----------------------------------------------------------------
+// Pagos (CU-13) -----------------------------------------------------------------
 /** Atendida y cobrada en un toque. Con "sin_cobro" solo la marca como atendida. */
 export async function atenderYCobrar(formData: FormData) {
   const { supabase } = await requerirProfesional();

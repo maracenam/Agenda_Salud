@@ -1,4 +1,4 @@
--- CU-12 registrar el pago de una cita y CU-13 Mis ingresos
+-- CU-13 registrar el pago de una cita y CU-14 Mis ingresos
 begin;
 \ir _ayuda.psql
 select plan(19);

@@ -22,7 +22,7 @@ function Cifra({ titulo, valor, detalle }: { titulo: string; valor: string; deta
   );
 }
 
-/** CU-13: lo cobrado en el mes, lo que falta boletear y una estimación de la retención. */
+/** CU-14: lo cobrado en el mes, lo que falta boletear y una estimación de la retención. */
 export default async function Ingresos({ searchParams }: PageProps<"/panel/ingresos">) {
   const sp = await searchParams;
   const { id, supabase } = await requerirProfesional();

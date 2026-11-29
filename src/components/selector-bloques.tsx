@@ -15,11 +15,13 @@ type Props = {
   conMotivo?: boolean;
   /** Ejemplo de motivo según la especialidad. */
   ejemploMotivo?: string;
-  /** Campos extra antes del botón (por ejemplo, la previsión). */
+  /** Etiqueta del campo de motivo. */
+  etiquetaMotivo?: string;
+  /** Campos extra dentro del formulario, antes del motivo (p. ej. datos de una paciente nueva). */
   extra?: React.ReactNode;
 };
 
-export async function SelectorBloques({ supabase, servicioId, fecha, diasConHorario, rutaBase, accion, ocultos, textoBoton = "Confirmar reserva", conMotivo, ejemploMotivo = "Por ejemplo, primera consulta", extra }: Props) {
+export async function SelectorBloques({ supabase, servicioId, fecha, diasConHorario, rutaBase, accion, ocultos, textoBoton = "Confirmar reserva", conMotivo, ejemploMotivo = "Por ejemplo, primera consulta", etiquetaMotivo = "Motivo de consulta, si quieres contarlo", extra }: Props) {
   const hoy = hoyChile();
   const dias = Array.from({ length: 21 }, (_, i) => sumarDias(hoy, i));
   const { data: bloques, error } = await supabase.rpc("bloques_disponibles", { p_servicio: servicioId, p_fecha: fecha });
@@ -86,13 +88,13 @@ export async function SelectorBloques({ supabase, servicioId, fecha, diasConHora
             </div>
           )}
         </fieldset>
+        {lista.length > 0 && extra}
         {conMotivo && lista.length > 0 && (
           <div>
-            <label className="etiqueta" htmlFor="motivo">Motivo de consulta, si quieres contarlo</label>
+            <label className="etiqueta" htmlFor="motivo">{etiquetaMotivo}</label>
             <textarea className="campo" id="motivo" name="motivo" rows={2} maxLength={500} placeholder={ejemploMotivo} />
           </div>
         )}
-        {lista.length > 0 && extra}
         {lista.length > 0 && <button className="btn-acento w-full sm:w-auto">{textoBoton}</button>}
       </form>
     </div>

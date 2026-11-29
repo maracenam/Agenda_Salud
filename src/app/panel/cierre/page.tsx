@@ -19,7 +19,7 @@ type Fila = {
   pago: { id: string } | null;
 };
 
-/** CU-12: confirmar de una vez todas las citas del día, con el cobro ya propuesto. */
+/** CU-13: confirmar de una vez todas las citas del día, con el cobro ya propuesto. */
 export default async function Cierre({ searchParams }: PageProps<"/panel/cierre">) {
   const sp = await searchParams;
   const { id, supabase } = await requerirProfesional();

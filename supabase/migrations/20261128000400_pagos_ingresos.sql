@@ -1,4 +1,4 @@
--- CU-12 Registrar el pago de una cita y CU-13 Mis ingresos.
+-- CU-13 Registrar el pago de una cita y CU-14 Mis ingresos.
 -- La previsión la indica la paciente (al reservar o en su cuenta). El pago lo registra la
 -- profesional al marcar la cita como atendida, con un toque: el monto sale del precio de la
 -- prestación y el medio se propone según la previsión. El folio del bono es opcional.

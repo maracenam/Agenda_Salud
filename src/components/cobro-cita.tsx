@@ -28,7 +28,7 @@ export function CamposCobro({ medio, monto, folio, sufijo = "", compacto }: { me
 }
 
 /**
- * Cobro en la ficha de la cita (CU-12). Un toque en el botón principal registra atendida + cobro
+ * Cobro en la ficha de la cita (CU-13). Un toque en el botón principal registra atendida + cobro
  * con lo propuesto. Si ya está cobrada, muestra el cobro y permite corregirlo.
  */
 export function CobroCita({ cita, volver, estado, sugerido, pago }: { cita: string; volver: string; estado: string; sugerido: { medio: MedioPago; monto: number }; pago: Pago }) {

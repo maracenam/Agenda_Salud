@@ -4,7 +4,7 @@ import { fechaISO, formatoHora, hoyChile } from "@/lib/fechas";
 import { csvIngresos, mesValido, nombreMedio, nombrePrevision } from "@/lib/ingresos";
 import { obtenerSesion } from "@/lib/sesion";
 
-/** CU-13: descarga los cobros del mes en un archivo que Excel abre directo. */
+/** CU-14: descarga los cobros del mes en un archivo que Excel abre directo. */
 export async function GET(req: Request) {
   const sesion = await obtenerSesion();
   if (!sesion || sesion.perfil.rol !== "profesional") return new NextResponse("No autorizado", { status: 401 });

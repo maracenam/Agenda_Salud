@@ -1,4 +1,4 @@
-// CU-12 registrar el pago de una cita y CU-13 Mis ingresos
+// CU-13 registrar el pago de una cita y CU-14 Mis ingresos
 import { describe, expect, it } from "vitest";
 import {
   celda,
@@ -16,7 +16,7 @@ import {
   tasaRetencion,
 } from "@/lib/ingresos";
 
-describe("CU-12 medioSugerido", () => {
+describe("CU-13 medioSugerido", () => {
   const sin = { recibeBonoFonasa: false, recibeBonoIsapre: false };
   it("Fonasa con convenio propone bono Fonasa", () =>
     expect(medioSugerido({ prevision: "fonasa", recibeBonoFonasa: true, recibeBonoIsapre: false })).toBe("bono_fonasa"));
@@ -30,7 +30,7 @@ describe("CU-12 medioSugerido", () => {
     expect(medioSugerido({ prevision: null, ...sin, ultimoMedio: "bono_fonasa" })).toBe("transferencia"));
 });
 
-describe("CU-12 leerMonto", () => {
+describe("CU-13 leerMonto", () => {
   it("acepta formatos chilenos", () => {
     expect(leerMonto("25.000")).toBe(25000);
     expect(leerMonto("$ 25000")).toBe(25000);
@@ -44,7 +44,7 @@ describe("CU-12 leerMonto", () => {
   });
 });
 
-describe("CU-12 validación de listas", () => {
+describe("CU-13 validación de listas", () => {
   it("previsión y medio solo de la lista blanca", () => {
     expect(esPrevision("fonasa")).toBe(true);
     expect(esPrevision("FONASA")).toBe(false);
@@ -57,7 +57,7 @@ describe("CU-12 validación de listas", () => {
   });
 });
 
-describe("CU-13 retención de boleta de honorarios", () => {
+describe("CU-14 retención de boleta de honorarios", () => {
   it("2026 es 15,25% y sube hasta 17% en 2028", () => {
     expect(tasaRetencion(2026)).toBe(15.25);
     expect(tasaRetencion(2027)).toBe(16);
@@ -70,7 +70,7 @@ describe("CU-13 retención de boleta de honorarios", () => {
   });
 });
 
-describe("CU-13 meses", () => {
+describe("CU-14 meses", () => {
   it("valida YYYY-MM", () => {
     expect(mesValido("2026-11")).toBe("2026-11");
     expect(mesValido("2026-13")).toBeNull();
@@ -83,7 +83,7 @@ describe("CU-13 meses", () => {
   });
 });
 
-describe("CU-13 resumenIngresos", () => {
+describe("CU-14 resumenIngresos", () => {
   it("suma por medio y cuenta lo que falta boletear", () => {
     const r = resumenIngresos(
       [
@@ -105,7 +105,7 @@ describe("CU-13 resumenIngresos", () => {
   it("sin cobros todo es cero", () => expect(resumenIngresos([], 2026)).toMatchObject({ total: 0, retencion: 0, porMedio: [] }));
 });
 
-describe("CU-13 exportar a Excel", () => {
+describe("CU-14 exportar a Excel", () => {
   it("bloquea fórmulas y escapa separadores", () => {
     expect(celda("=HYPERLINK(\"x\")")).toBe(`"'=HYPERLINK(""x"")"`);
     expect(celda("+56 9 1234")).toBe("'+56 9 1234");

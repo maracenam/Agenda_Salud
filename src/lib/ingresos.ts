@@ -1,5 +1,5 @@
 /**
- * CU-12 y CU-13: registro de pagos y "Mis ingresos".
+ * CU-13 y CU-14: registro de pagos y "Mis ingresos".
  * Todo aquí es puro (sin red ni base de datos) para poder probarlo.
  */
 

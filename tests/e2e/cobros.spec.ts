@@ -2,13 +2,15 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * CU-12 y CU-13 en el navegador: atendida y cobrada en un toque con el bono propuesto,
+ * CU-13 y CU-14 en el navegador: atendida y cobrada en un toque con el bono propuesto,
  * cierre del día de varias citas juntas, Mis ingresos, boleta emitida y exportar a Excel.
  */
 test.describe.configure({ mode: "serial" });
 
 let pro = "";
 let citas: string[] = [];
+/** Día (hora de Chile) de las citas: hace unas horas puede ser ayer si se corre de madrugada. */
+let dia = "";
 
 test.beforeAll(async () => {
   const { admin, crearCuenta, lunes, profesionalLista } = await import("../integracion/apoyo");
@@ -25,8 +27,9 @@ test.beforeAll(async () => {
     if (r.error) throw r.error;
     citas.push(r.data.id);
   }
-  // Las tres citas fueron hoy, hace unas horas.
+  // Las tres citas fueron hace unas horas.
   const base = Date.now() - 4 * 3600e3;
+  dia = new Date(base).toLocaleDateString("en-CA", { timeZone: "America/Santiago" });
   for (const [i, id] of citas.entries()) {
     const inicio = new Date(base + i * 40 * 60e3);
     await admin().from("citas").update({ inicio: inicio.toISOString(), fin: new Date(inicio.getTime() + 30 * 60e3).toISOString() }).eq("id", id);
@@ -51,7 +54,7 @@ const axe = async (page: Page, ruta: string) => {
 test("un toque: atendida y cobrada con el bono Fonasa propuesto", async ({ page }, info) => {
   test.skip(info.project.name !== "escritorio", "una sola vez");
   await entrar(page);
-  await page.goto(`/panel?cita=${citas[0]}`);
+  await page.goto(`/panel?fecha=${dia}&cita=${citas[0]}`);
   const panel = page.getByRole("region", { name: "Cita elegida" });
   await expect(panel.getByLabel("Medio de pago")).toHaveValue("bono_fonasa");
   await expect(panel.getByLabel("Monto")).toHaveValue("25000");
@@ -64,7 +67,7 @@ test("un toque: atendida y cobrada con el bono Fonasa propuesto", async ({ page 
 test("cierre del día: una atendida en transferencia y una inasistencia", async ({ page }, info) => {
   test.skip(info.project.name !== "escritorio", "una sola vez");
   await entrar(page);
-  await page.goto("/panel");
+  await page.goto(`/panel?fecha=${dia}`);
   await page.getByRole("link", { name: "Cerrar el día" }).click();
   await expect(page.getByRole("heading", { name: "Cierre del día" })).toBeVisible();
   await axe(page, "/panel/cierre");

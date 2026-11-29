@@ -1,5 +1,5 @@
 /**
- * CU-12 y CU-13 de punta a punta por la API: la paciente indica su previsión, la profesional
+ * CU-13 y CU-14 de punta a punta por la API: la paciente indica su previsión, la profesional
  * atiende y cobra en un paso, marca la boleta, y nadie más ve esos montos.
  */
 import { beforeAll, describe, expect, it } from "vitest";

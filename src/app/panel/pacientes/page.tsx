@@ -42,21 +42,24 @@ export default async function Pacientes({ searchParams }: PageProps<"/panel/paci
         <div>
           <h1 className="titulo">Pacientes</h1>
           <p className="mt-1 text-[15px] text-slate-600">
-            {mapa.size === 1 ? "1 persona ha reservado contigo." : `${mapa.size} personas han reservado contigo.`} Entra a una para ver su ficha.
+            {mapa.size === 1 ? "1 persona tiene citas contigo." : `${mapa.size} personas tienen citas contigo.`} Entra a una para ver su ficha.
           </p>
         </div>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
         <form role="search" className="relative w-full sm:w-80">
           <label htmlFor="q" className="sr-only">Buscar por nombre o RUT</label>
           <Lupa className="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-slate-500" />
           <input id="q" className="campo pl-10" name="q" type="search" defaultValue={q} placeholder="Buscar por nombre o RUT" />
         </form>
+        <Link className="btn" href="/panel/citas/nueva">Nueva cita</Link>
+        </div>
       </div>
 
       {pacientes.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
           <p className="font-semibold">{q ? `Nadie coincide con “${q}”.` : "Aún no tienes pacientes."}</p>
           <p className="mt-1 text-[15px] text-slate-600">
-            {q ? "Prueba con el apellido o con el RUT sin puntos." : "Aparecerán aquí cuando alguien reserve en tu página."}
+            {q ? "Prueba con el apellido o con el RUT sin puntos." : "Aparecerán aquí cuando alguien reserve en tu página o cuando agendes una cita."}
           </p>
         </div>
       ) : (

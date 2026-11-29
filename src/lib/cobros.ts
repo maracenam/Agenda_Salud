@@ -5,7 +5,7 @@ import { medioSugerido, type MedioPago, type Prevision } from "@/lib/ingresos";
 export type Sugerencia = { medio: MedioPago; monto: number };
 
 /**
- * Valores por defecto del cobro de cada cita (CU-12): monto = precio de la prestación,
+ * Valores por defecto del cobro de cada cita (CU-13): monto = precio de la prestación,
  * medio según la previsión de la paciente y los convenios de la profesional.
  */
 export async function sugerenciasCobro(

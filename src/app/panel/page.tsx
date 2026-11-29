@@ -122,6 +122,9 @@ export default async function Agenda({ searchParams }: PageProps<"/panel">) {
           <h1 className="titulo mayus">{titulo}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Link className="btn" href={`/panel/citas/nueva?fecha=${fecha < hoy ? hoy : fecha}`}>
+            <span aria-hidden="true" className="text-lg leading-none">+</span>Nueva cita
+          </Link>
           <div className="flex rounded-lg border border-slate-300 bg-white">
             <Link className="flex min-h-11 items-center rounded-l-lg px-3 hover:bg-slate-50" href={ruta(sumarDias(fecha, -paso))} aria-label={semana ? "Semana anterior" : "Día anterior"}><FlechaAtras /></Link>
             <Link className="flex min-h-11 items-center border-x border-slate-300 px-4 text-[15px] font-semibold hover:bg-slate-50" href={ruta(hoy)}>Hoy</Link>
@@ -192,7 +195,8 @@ export default async function Agenda({ searchParams }: PageProps<"/panel">) {
                 {citas.length === 0 && (
                   <div className="absolute inset-x-6 top-10 rounded-xl border border-dashed border-slate-300 bg-white/80 p-6 text-center">
                     <p className="text-lg font-bold">Día libre</p>
-                    <p className="mt-1 text-slate-600">Cuando una paciente reserve, su cita aparece aquí en su hora.</p>
+                    <p className="mt-1 text-slate-600">Cuando una paciente reserve, o cuando agendes una cita, aparece aquí en su hora.</p>
+                    <Link className="enlace mt-3 inline-block" href={`/panel/citas/nueva?fecha=${fecha < hoy ? hoy : fecha}`}>Agendar una cita</Link>
                   </div>
                 )}
                 {citas.map((c) => {
