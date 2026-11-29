@@ -1,6 +1,5 @@
 "use server";
 
-import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { avisarCita } from "@/lib/email";
 import { mensajeError } from "@/lib/errores";
@@ -34,6 +33,6 @@ export async function reservar(formData: FormData) {
   }
 
   const citaId = (data as { id: string }).id;
-  after(() => avisarCita(sesion.supabase, citaId, "confirmacion"));
+  await avisarCita(sesion.supabase, citaId, "confirmacion");
   redirect(`/mis-citas?ok=${encodeURIComponent("¡Listo! Tu hora quedó reservada. Te enviamos la confirmación por email.")}`);
 }
