@@ -122,3 +122,21 @@ export function minutosChile(d: Date | string): number {
 export function instanteActual(): number {
   return Date.now();
 }
+
+/** Instante (ISO UTC) de una hora "HH:MM" de un día YYYY-MM-DD en hora de Chile. */
+export function instanteChile(fecha: string, hhmm: string): string | null {
+  if (!esFechaValida(fecha) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(hhmm)) return null;
+  const [a, m, d] = fecha.split("-").map(Number);
+  const [h, mi] = hhmm.split(":").map(Number);
+  const local = Date.UTC(a, m - 1, d, h, mi);
+  // El offset depende del instante (Chile cambia de -04 a -03): se corrige una vez.
+  let t = local - offsetMinutos(new Date(local)) * 60_000;
+  t = local - offsetMinutos(new Date(t)) * 60_000;
+  return new Date(t).toISOString();
+}
+
+/** "HH:MM" a partir de minutos desde la medianoche. */
+export function horaDeMinutos(min: number): string {
+  const m = Math.max(0, Math.min(24 * 60, Math.round(min)));
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}

@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { Aviso } from "@/components/aviso";
 import { FlechaAtras, Lupa } from "@/components/marca";
+import { PrestacionPersonalizada } from "@/components/prestacion-personalizada";
 import { SelectorBloques } from "@/components/selector-bloques";
 import { moduloDe } from "@/lib/especialidades";
-import { esFechaValida, formatoPrecio, hoyChile } from "@/lib/fechas";
+import { diaSemana, esFechaValida, formatoPrecio, hoyChile, inicioDiaChile, instanteActual, minutosChile, sumarDias } from "@/lib/fechas";
+import { DURACIONES, type Rango } from "@/lib/hora-libre";
 import { iniciales } from "@/lib/iniciales";
 import { requerirProfesional } from "@/lib/sesion";
 import { agendarDesdePanel } from "./acciones";
@@ -13,6 +15,15 @@ export const metadata = { title: "Nueva cita" };
 type Paciente = { id: string; nombre: string; rut: string | null; telefono: string | null };
 
 const UUID = /^[0-9a-f-]{36}$/i;
+const FORM = "form-cita";
+
+/** Minutos del día [00:00, 24:00] que ocupa un rango de instantes, recortado a ese día. */
+function rangoDelDia(inicio: string, fin: string, desde: Date, hasta: Date): Rango {
+  return {
+    ini: new Date(inicio) <= desde ? 0 : minutosChile(inicio),
+    fin: new Date(fin) >= hasta ? 24 * 60 : minutosChile(fin),
+  };
+}
 
 function Paso({ n, titulo, hecho, children }: { n: number; titulo: string; hecho?: boolean; children: React.ReactNode }) {
   return (
@@ -44,26 +55,55 @@ export default async function NuevaCita({ searchParams }: PageProps<"/panel/cita
   const [{ data: perfiles }, { data: servicios }, { data: horarios }, { data: pro }] = await Promise.all([
     supabase.from("perfiles").select("id, nombre, rut, telefono").neq("id", id).order("nombre").limit(2000),
     supabase.from("servicios").select("id, nombre, duracion_min, precio").eq("profesional_id", id).eq("activo", true).order("nombre"),
-    supabase.from("horarios").select("dia_semana").eq("profesional_id", id),
+    supabase.from("horarios").select("dia_semana, hora_inicio, hora_fin").eq("profesional_id", id),
     supabase.from("profesionales").select("especialidad:especialidades(slug)").eq("id", id).single(),
   ]);
   const pacientes = (perfiles ?? []) as Paciente[];
   const elegida = UUID.test(pacienteParam) ? pacientes.find((p) => p.id === pacienteParam) : undefined;
   const lista = servicios ?? [];
-  const servicio = lista.find((s) => s.id === sp.servicio) ?? (lista.length === 1 ? lista[0] : undefined);
+  // "otra": prestación escrita en el momento, con su duración en la URL para calcular las horas.
+  const otra = sp.servicio === "otra";
+  const duracionOtra = DURACIONES.includes(Number(sp.duracion)) ? Number(sp.duracion) : 30;
+  const servicio = otra ? undefined : (lista.find((s) => s.id === sp.servicio) ?? (lista.length === 1 ? lista[0] : undefined));
+  const conPrestacion = otra || !!servicio;
   const slug = (pro?.especialidad as unknown as { slug: string } | null)?.slug;
+  const modulo = moduloDe(slug);
 
   const conPaciente = esNueva || !!elegida;
   const url = (cambios: Record<string, string | undefined>) => {
     const base: Record<string, string | undefined> = {
       paciente: esNueva ? "nueva" : elegida?.id,
-      servicio: servicio?.id,
+      servicio: otra ? "otra" : servicio?.id,
+      duracion: otra ? String(duracionOtra) : undefined,
       fecha: sp.fecha ? fecha : undefined,
       ...cambios,
     };
     const p = new URLSearchParams(Object.entries(base).filter((e): e is [string, string] => !!e[1]));
     return `/panel/citas/nueva${p.size ? `?${p}` : ""}`;
   };
+
+  // Lo que ya hay ese día, para avisar en "Otra hora" si choca o queda fuera del horario.
+  let horaLibre: React.ComponentProps<typeof SelectorBloques>["horaLibre"];
+  if (conPaciente && conPrestacion) {
+    const desde = inicioDiaChile(fecha);
+    const hasta = inicioDiaChile(sumarDias(fecha, 1));
+    const [{ data: citasDia }, { data: bloqueosDia }] = await Promise.all([
+      supabase.from("citas").select("inicio, fin").eq("profesional_id", id).neq("estado", "cancelada")
+        .lt("inicio", hasta.toISOString()).gt("fin", desde.toISOString()).order("inicio"),
+      supabase.from("bloqueos").select("inicio, fin").eq("profesional_id", id)
+        .lt("inicio", hasta.toISOString()).gt("fin", desde.toISOString()),
+    ]);
+    horaLibre = {
+      duracion: otra ? duracionOtra : servicio!.duracion_min,
+      horarios: (horarios ?? [])
+        .filter((h) => h.dia_semana === diaSemana(fecha))
+        .map((h) => ({ ini: Number(h.hora_inicio.slice(0, 2)) * 60 + Number(h.hora_inicio.slice(3, 5)), fin: Number(h.hora_fin.slice(0, 2)) * 60 + Number(h.hora_fin.slice(3, 5)) }))
+        .sort((a, b) => a.ini - b.ini),
+      citas: (citasDia ?? []).map((c) => rangoDelDia(c.inicio, c.fin, desde, hasta)),
+      bloqueos: (bloqueosDia ?? []).map((b) => rangoDelDia(b.inicio, b.fin, desde, hasta)),
+      ahora: fecha === hoyChile() ? minutosChile(new Date(instanteActual())) : null,
+    };
+  }
 
   const encontradas = (q
     ? pacientes.filter((p) => p.nombre.toLowerCase().includes(q) || (p.rut ?? "").toLowerCase().replace(/\./g, "").includes(q.replace(/\./g, "")))
@@ -102,7 +142,7 @@ export default async function NuevaCita({ searchParams }: PageProps<"/panel/cita
       <div>
         <Link href="/panel" className="enlace inline-flex items-center gap-1 text-[15px]"><FlechaAtras className="size-4" />Agenda</Link>
         <h1 className="titulo mt-3">Nueva cita</h1>
-        <p className="mt-1 text-[15px] text-slate-600">Agenda una hora para tu paciente en un bloque libre de tu horario.</p>
+        <p className="mt-1 text-[15px] text-slate-600">Agenda una hora para tu paciente en un bloque libre de tu horario, o en la hora que acordaron.</p>
       </div>
 
       <Aviso error={sp.error} ok={sp.ok} />
@@ -153,50 +193,67 @@ export default async function NuevaCita({ searchParams }: PageProps<"/panel/cita
         )}
       </Paso>
 
-      <Paso n={2} titulo="Prestación" hecho={!!servicio}>
-        {lista.length === 0 ? (
-          <p className="text-[15px] text-slate-700">
-            Primero crea una prestación en <Link className="enlace" href="/panel/servicios">Prestaciones</Link>.
+      <Paso n={2} titulo="Prestación" hecho={conPrestacion}>
+        {lista.length === 0 && (
+          <p className="mb-3 text-[15px] text-slate-700">
+            Aún no tienes prestaciones guardadas. Créalas en <Link className="enlace" href="/panel/servicios">Prestaciones</Link> o escribe una solo para esta cita.
           </p>
-        ) : (
-          <ul className="flex flex-wrap gap-2" aria-label="Tus prestaciones">
-            {lista.map((s) => (
-              <li key={s.id}>
-                <Link
-                  href={url({ servicio: s.id })}
-                  scroll={false}
-                  aria-current={s.id === servicio?.id ? "true" : undefined}
-                  className={`chip gap-2 ${s.id === servicio?.id ? "chip-activo" : ""}`}
-                >
-                  {s.nombre}
-                  <span className={`cifra text-sm ${s.id === servicio?.id ? "" : "text-slate-600"}`}>{s.duracion_min} min{s.precio != null ? ` · ${formatoPrecio(s.precio)}` : ""}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+        )}
+        <ul className="flex flex-wrap gap-2" aria-label="Tus prestaciones">
+          {lista.map((s) => (
+            <li key={s.id}>
+              <Link
+                href={url({ servicio: s.id, duracion: undefined })}
+                scroll={false}
+                aria-current={s.id === servicio?.id ? "true" : undefined}
+                className={`chip gap-2 ${s.id === servicio?.id ? "chip-activo" : ""}`}
+              >
+                {s.nombre}
+                <span className={`cifra text-sm ${s.id === servicio?.id ? "" : "text-slate-600"}`}>{s.duracion_min} min{s.precio != null ? ` · ${formatoPrecio(s.precio)}` : ""}</span>
+              </Link>
+            </li>
+          ))}
+          <li>
+            <Link
+              href={url({ servicio: "otra", duracion: String(duracionOtra) })}
+              scroll={false}
+              aria-current={otra ? "true" : undefined}
+              className={`chip gap-1.5 ${otra ? "chip-activo" : "border-dashed"}`}
+            >
+              <span aria-hidden="true" className="text-lg leading-none">+</span>
+              Otra prestación
+            </Link>
+          </li>
+        </ul>
+        {otra && (
+          <PrestacionPersonalizada
+            formId={FORM}
+            duracion={duracionOtra}
+            rutaBase={url({ duracion: undefined })}
+            ejemplo="atención a domicilio"
+          />
         )}
       </Paso>
 
       <Paso n={3} titulo="Día y hora">
-        {!conPaciente || !servicio ? (
-          <p className="text-[15px] text-slate-600">Elige {!conPaciente ? "a tu paciente" : ""}{!conPaciente && !servicio ? " y " : ""}{!servicio ? "la prestación" : ""} para ver tus horas libres.</p>
-        ) : (horarios ?? []).length === 0 ? (
-          <p className="text-[15px] text-slate-700">
-            Aún no tienes horario de atención. Agrégalo en <Link className="enlace" href="/panel/horarios">Horarios</Link>.
-          </p>
+        {!conPaciente || !conPrestacion ? (
+          <p className="text-[15px] text-slate-600">Elige {!conPaciente ? "a tu paciente" : ""}{!conPaciente && !conPrestacion ? " y " : ""}{!conPrestacion ? "la prestación" : ""} para ver tus horas libres.</p>
         ) : (
           <SelectorBloques
             supabase={supabase}
-            servicioId={servicio.id}
+            servicioId={servicio?.id}
+            duracion={otra ? duracionOtra : undefined}
+            horaLibre={horaLibre}
+            formId={FORM}
             fecha={fecha}
             diasConHorario={(horarios ?? []).map((h) => h.dia_semana)}
             rutaBase={url({ fecha: undefined })}
             accion={agendarDesdePanel}
-            ocultos={{ paciente: esNueva ? "nueva" : elegida!.id, servicio: servicio.id, fecha }}
+            ocultos={{ paciente: esNueva ? "nueva" : elegida!.id, servicio: otra ? "otra" : servicio!.id, ...(otra ? { duracion: String(duracionOtra) } : {}), fecha }}
             textoBoton="Agendar cita"
             conMotivo
             etiquetaMotivo="Motivo de consulta (opcional)"
-            ejemploMotivo={moduloDe(slug).ejemplos.motivo}
+            ejemploMotivo={modulo.ejemplos.motivo}
             extra={esNueva ? camposNueva : undefined}
           />
         )}

@@ -81,9 +81,37 @@ export async function registrarPacienteNueva(
   return { ok: true, id };
 }
 
+export type PrestacionPersonalizada = { nombre: string; duracion: number; precio: number | null; guardar: boolean };
+
 /**
- * Crea la cita con la sesión de la profesional: la función agendar_paciente revisa en la
- * base de datos que la paciente sea suya, que la prestación sea suya y que el bloque esté libre.
+ * Valida una prestación escrita en el momento al agendar. El precio es opcional y acepta
+ * "15.000" o "$15000". La duración va de 10 a 240 minutos, como en Prestaciones.
+ */
+export function validarPrestacionPersonalizada(entrada: {
+  nombre?: unknown;
+  duracion?: unknown;
+  precio?: unknown;
+  guardar?: unknown;
+}): { ok: true; datos: PrestacionPersonalizada } | { ok: false; error: string } {
+  const nombre = (typeof entrada.nombre === "string" ? entrada.nombre : "").trim().replace(/\s+/g, " ");
+  if (nombre.length < 2 || nombre.length > 120) return { ok: false, error: "Escribe el nombre de la prestación." };
+  const duracion = Number(typeof entrada.duracion === "string" || typeof entrada.duracion === "number" ? entrada.duracion : NaN);
+  if (!Number.isInteger(duracion) || duracion < 10 || duracion > 240) return { ok: false, error: "La duración debe ser entre 10 y 240 minutos." };
+  const precioTxt = typeof entrada.precio === "string" ? entrada.precio.trim() : "";
+  let precio: number | null = null;
+  if (precioTxt) {
+    const limpio = precioTxt.replace(/[$\s.]/g, "").replace(/,00?$/, "");
+    if (!/^\d{1,8}$/.test(limpio) || Number(limpio) > 10_000_000) return { ok: false, error: "Revisa el precio: solo números, por ejemplo 25.000." };
+    precio = Number(limpio);
+  }
+  const guardar = entrada.guardar === true || entrada.guardar === "on";
+  return { ok: true, datos: { nombre, duracion, precio, guardar } };
+}
+
+/**
+ * Crea la cita con la sesión de la profesional: la función agendar_desde_panel revisa en la
+ * base de datos que la paciente sea suya, que la prestación sea suya y que la hora esté libre
+ * (en un bloque de su horario o, si es hora libre, sin chocar con otra cita).
  * Si la paciente era nueva y la cita no se pudo crear, se borra su registro para no dejar cuentas sueltas.
  */
 export async function agendarCita(args: {
@@ -91,11 +119,14 @@ export async function agendarCita(args: {
   admin: SupabaseClient | null;
   profesionalId: string;
   paciente: { tipo: "existente"; id: string } | { tipo: "nueva"; datos: DatosPacienteNueva };
-  servicio: string;
+  /** Id de una prestación de la lista, o una escrita en el momento. */
+  servicio: string | PrestacionPersonalizada;
   inicio: string;
+  /** Hora escrita a mano: puede quedar fuera del horario, nunca sobre otra cita. */
+  horaLibre?: boolean;
   motivo?: string | null;
 }): Promise<Resultado> {
-  const { supabase, admin, profesionalId, paciente, servicio, inicio, motivo } = args;
+  const { supabase, admin, profesionalId, paciente, servicio, inicio, motivo, horaLibre = false } = args;
   if (!servicio) return { ok: false, error: "Elige una prestación." };
   if (!inicio || Number.isNaN(Date.parse(inicio))) return { ok: false, error: "Elige una hora." };
 
@@ -110,10 +141,15 @@ export async function agendarCita(args: {
     pacienteId = r.id;
   }
 
-  const { data, error } = await supabase.rpc("agendar_paciente", {
+  const prestacion =
+    typeof servicio === "string"
+      ? { p_servicio: servicio }
+      : { p_servicio: null, p_nombre: servicio.nombre, p_duracion: servicio.duracion, p_precio: servicio.precio, p_guardar: servicio.guardar };
+  const { data, error } = await supabase.rpc("agendar_desde_panel", {
     p_paciente: pacienteId,
-    p_servicio: servicio,
     p_inicio: inicio,
+    ...prestacion,
+    p_hora_libre: horaLibre,
     p_motivo: motivo ?? null,
   });
   if (error || !data) {
