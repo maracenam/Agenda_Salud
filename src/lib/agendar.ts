@@ -65,8 +65,12 @@ export async function registrarPacienteNueva(
     user_metadata: { rol: "paciente", nombre: datos.nombre, telefono: datos.telefono ?? "", rut: datos.rut ?? "" },
   });
   if (error || !data.user) {
+    // Sin datos de la paciente: solo el tipo de error, para poder diagnosticarlo en los registros.
+    console.error("registrar paciente nueva: createUser falló", { nombre: error?.name, codigo: error?.code, estado: error?.status, mensaje: error?.message?.slice(0, 200) });
     if (error?.code === "email_exists" || error?.status === 422)
       return { ok: false, error: "Ese correo ya tiene una cuenta en Agenda Salud. Si ya es tu paciente, búscala en la lista; si no, compártele tu página para que reserve." };
+    if (error?.status === 401 || error?.status === 403 || error?.status === 0 || error?.name === "AuthRetryableFetchError")
+      return { ok: false, error: "No pudimos registrar a tu paciente: falta configurar el servidor. Avísale a soporte." };
     return { ok: false, error: "No pudimos registrar a tu paciente. Intenta de nuevo." };
   }
   const id = data.user.id;
@@ -75,6 +79,7 @@ export async function registrarPacienteNueva(
     .update({ registrado_por: profesionalId, email: datos.email, telefono: datos.telefono, rut: datos.rut })
     .eq("id", id);
   if (e2) {
+    console.error("registrar paciente nueva: no se pudo marcar el perfil", { codigo: e2.code, mensaje: e2.message?.slice(0, 200) });
     await admin.auth.admin.deleteUser(id);
     return { ok: false, error: "No pudimos registrar a tu paciente. Intenta de nuevo." };
   }
