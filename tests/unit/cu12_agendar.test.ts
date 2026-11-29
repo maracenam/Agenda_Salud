@@ -80,7 +80,7 @@ describe("CU-12 agendarCita", () => {
     const f = falsos({ data: { id: "cita-1" }, error: null });
     const r = await agendarCita({ supabase: f.supabase, admin: null, profesionalId: "pro", paciente: { tipo: "existente", id: ID }, servicio: "srv", inicio: INICIO });
     expect(r).toEqual({ ok: true, citaId: "cita-1", pacienteId: ID, nueva: false });
-    expect(f.llamadaRpc).toHaveBeenCalledWith("agendar_paciente", { p_paciente: ID, p_servicio: "srv", p_inicio: INICIO, p_motivo: null });
+    expect(f.llamadaRpc).toHaveBeenCalledWith("agendar_desde_panel", { p_paciente: ID, p_servicio: "srv", p_inicio: INICIO, p_hora_libre: false, p_motivo: null });
   });
   it("valida antes de llamar a la base de datos", async () => {
     const f = falsos({ data: null, error: null });

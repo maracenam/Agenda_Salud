@@ -41,7 +41,7 @@ export default async function Servicios({ searchParams }: PageProps<"/panel/serv
   const sp = await searchParams;
   const { id, supabase } = await requerirProfesional();
   const [{ data }, { data: pro }] = await Promise.all([
-    supabase.from("servicios").select("*").eq("profesional_id", id).order("creado_en"),
+    supabase.from("servicios").select("*").eq("profesional_id", id).eq("para_una_cita", false).order("creado_en"),
     supabase.from("profesionales").select("especialidad:especialidades(slug)").eq("id", id).single(),
   ]);
   const modulo = moduloDe((pro?.especialidad as unknown as { slug: string } | null)?.slug);
