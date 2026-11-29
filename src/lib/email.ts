@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { crearClienteAdmin } from "@/lib/supabase/admin";
 import { formatoFechaHora } from "@/lib/fechas";
@@ -16,6 +17,14 @@ async function enviar({ para, asunto, html }: Email): Promise<{ ok: boolean; err
   if (!key) {
     console.info(`[email simulado] a ${para}: ${asunto}`);
     return { ok: true };
+  }
+  // Modo prueba: si EMAIL_PRUEBA está definido, todo correo va a esa casilla
+  // y el asunto indica a quién iba dirigido. Sirve mientras no hay dominio verificado en Resend.
+  const prueba = process.env.EMAIL_PRUEBA?.trim();
+  if (prueba) {
+    asunto = `[Prueba para ${para}] ${asunto}`;
+    html = `<p style="background:#fff3cd;padding:8px 12px;font-family:sans-serif;font-size:13px">Correo de prueba. Destinatario real: ${esc(para)}</p>${html}`;
+    para = prueba;
   }
   try {
     const r = await fetch("https://api.resend.com/emails", {
@@ -129,14 +138,30 @@ export function correos(c: CitaAviso, tipo: TipoAviso): Email[] {
   return lista;
 }
 
-/** Envía los avisos de una cita y deja registro. Nunca lanza error. */
+/**
+ * Envía los avisos de una cita y deja registro. Nunca lanza error.
+ *
+ * Hay que llamarla con `await` dentro de la Server Action, NO dentro de `after()`:
+ * la comprobación de permisos usa la sesión de quien actúa, y dentro de `after()`
+ * esa consulta llegaba sin sesión, devolvía vacío y el email nunca se enviaba.
+ * Aquí se cargan los datos ahora y solo el envío queda para después de responder.
+ */
 export async function avisarCita(supabase: SupabaseClient, citaId: string, tipo: TipoAviso) {
   try {
     const cita = await cargarCitaAviso(supabase, citaId);
-    if (!cita) return;
-    await enviarAvisos(cita, tipo);
+    if (!cita) {
+      console.warn(`[aviso ${tipo}] no se encontró la cita ${citaId} para avisar`);
+      return;
+    }
+    after(async () => {
+      try {
+        await enviarAvisos(cita, tipo);
+      } catch (e) {
+        console.error("No se pudo enviar el aviso", e);
+      }
+    });
   } catch (e) {
-    console.error("No se pudo enviar el aviso", e);
+    console.error("No se pudo preparar el aviso", e);
   }
 }
 
@@ -169,11 +194,17 @@ type DerivacionAviso = {
   a: { id: string; nombre: string; especialidad: { nombre: string } | null; perfil: { email: string | null } | null } | null;
 };
 
-/** CU-11: avisa a la paciente y a la colega que recibe una derivación. Nunca lanza error. */
+/**
+ * CU-11: avisa a la paciente y a la colega que recibe una derivación. Nunca lanza error.
+ * Igual que avisarCita: se llama con `await` (no dentro de `after()`).
+ */
 export async function avisarDerivacion(supabase: SupabaseClient, derivacionId: string) {
   try {
     const { data: propia } = await supabase.from("derivaciones").select("id").eq("id", derivacionId).maybeSingle();
-    if (!propia) return;
+    if (!propia) {
+      console.warn(`[aviso derivación] no se encontró la derivación ${derivacionId}`);
+      return;
+    }
     const cliente = crearClienteAdmin() ?? supabase;
     const { data } = await cliente
       .from("derivaciones")
@@ -184,10 +215,12 @@ export async function avisarDerivacion(supabase: SupabaseClient, derivacionId: s
       .single();
     const d = data as unknown as DerivacionAviso | null;
     if (!d) return;
-    for (const email of correosDerivacion(d)) {
-      const r = await enviar(email);
-      if (!r.ok) console.error(`Email derivación a ${email.para} falló: ${r.error}`);
-    }
+    after(async () => {
+      for (const email of correosDerivacion(d)) {
+        const r = await enviar(email);
+        if (!r.ok) console.error(`Email derivación a ${email.para} falló: ${r.error}`);
+      }
+    });
   } catch (e) {
     console.error("No se pudo enviar el aviso de derivación", e);
   }

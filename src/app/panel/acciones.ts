@@ -1,6 +1,5 @@
 "use server";
 
-import { after } from "next/server";
 import { revalidatePath } from "next/cache";
 import { avisarDerivacion } from "@/lib/email";
 import { mensajeError } from "@/lib/errores";
@@ -331,7 +330,7 @@ export async function derivarPaciente(formData: FormData) {
   });
   if (error || !data) volver(ruta, "error", mensajeError(error));
   const derivacion = (data as { id: string }).id;
-  after(() => avisarDerivacion(supabase, derivacion));
+  await avisarDerivacion(supabase, derivacion);
   revalidatePath("/panel/derivaciones");
   volver(ruta, "ok", "Derivación enviada. Avisamos por email a la paciente y a tu colega.");
 }

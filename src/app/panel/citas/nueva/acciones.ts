@@ -1,6 +1,5 @@
 "use server";
 
-import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { agendarCita, validarPacienteNueva } from "@/lib/agendar";
@@ -54,7 +53,7 @@ export async function agendarDesdePanel(formData: FormData) {
   });
   if (!r.ok) volver(ruta, "error", r.error);
 
-  after(() => avisarCita(supabase, r.citaId, "agendada"));
+  await avisarCita(supabase, r.citaId, "agendada");
   revalidatePath("/panel");
   revalidatePath("/panel/pacientes");
   const ok = "Cita agendada. Si tu paciente tiene correo, le avisamos por email.";
