@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Aviso } from "@/components/aviso";
 import { cargarEspecialidades } from "@/lib/consultas";
+import { AYUDA_CONTRASENA } from "@/lib/contrasena";
 import { registrar } from "../acciones";
 import { Formulario } from "@/components/formulario";
 
@@ -65,8 +66,8 @@ export default async function Registro({ searchParams }: PageProps<"/registro">)
           </div>
           <div>
             <label className="etiqueta" htmlFor="password">Contraseña</label>
-            <input className="campo" id="password" name="password" type="password" minLength={10} required autoComplete="new-password" aria-describedby="pw-ayuda" />
-            <p id="pw-ayuda" className="mt-1.5 text-sm text-slate-600">Al menos 10 caracteres.</p>
+            <input className="campo" id="password" name="password" type="password" minLength={10} maxLength={72} required autoComplete="new-password" aria-describedby="pw-ayuda" />
+            <p id="pw-ayuda" className="mt-1.5 text-sm text-slate-600">{AYUDA_CONTRASENA}</p>
           </div>
           <label className="flex items-start gap-3 rounded-lg bg-slate-50 p-3.5 text-sm text-slate-700">
             <input type="checkbox" name="acepta" required className="mt-0.5 size-4 shrink-0 accent-marca-700" />

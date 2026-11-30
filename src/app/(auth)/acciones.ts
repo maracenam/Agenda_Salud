@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { crearClienteServidor } from "@/lib/supabase/server";
 import { rutaSegura, volver, fallo } from "@/lib/redir";
 import { cargarEspecialidades } from "@/lib/consultas";
+import { problemaContrasena } from "@/lib/contrasena";
 
 export async function ingresar(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim();
@@ -37,7 +38,8 @@ export async function registrar(formData: FormData) {
     const validas = (await cargarEspecialidades()).map((e) => e.slug);
     if (!validas.includes(especialidad)) return fallo("Elige tu especialidad.");
   }
-  if (password.length < 10) return fallo("La contraseña debe tener al menos 10 caracteres.");
+  const problema = problemaContrasena(password, { email, nombre });
+  if (problema) return fallo(problema);
   if (!formData.get("acepta")) return fallo("Debes aceptar el tratamiento de tus datos para continuar.");
 
   const origen = (await headers()).get("origin") ?? process.env.NEXT_PUBLIC_SITE_URL ?? "";
@@ -55,7 +57,7 @@ export async function registrar(formData: FormData) {
       error.code === "user_already_exists"
         ? "Ya existe una cuenta con ese email."
         : error.code === "weak_password"
-          ? "Elige una contraseña más segura: al menos 10 caracteres, que no sea fácil de adivinar."
+          ? "Elige una contraseña más segura: al menos 10 caracteres, con mayúscula, minúscula, número y símbolo."
           : error.code === "over_email_send_rate_limit" || error.status === 429
             ? "Demasiados intentos. Espera unos minutos e intenta de nuevo."
             : "No pudimos crear la cuenta. Revisa los datos e intenta de nuevo.";
