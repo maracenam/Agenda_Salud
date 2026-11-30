@@ -26,6 +26,16 @@ const COMUNES = new Set([
   "amor", "familia", "mama", "papa", "hijo", "hija", "dios", "jesus", "diosesamor", "felicidad",
 ]);
 
+// Los mismos símbolos que acepta Supabase Auth.
+const SIMBOLOS = /[!@#$%^&*()_+\-=\[\]{};'\\:"|<>?,./`~]/;
+
+function unir(xs: string[]) {
+  return xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(", ")} y ${xs[xs.length - 1]}`;
+}
+
+export const AYUDA_CONTRASENA =
+  "Al menos 10 caracteres, con mayúscula, minúscula, número y símbolo (como ! # $ % - _ .). Evita tu nombre, tu correo o claves comunes.";
+
 function normalizar(s: string) {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
@@ -42,6 +52,15 @@ export function problemaContrasena(
 ): string | null {
   if (password.length < LARGO_MINIMO) return `La contraseña debe tener al menos ${LARGO_MINIMO} caracteres.`;
   if (new TextEncoder().encode(password).length > LARGO_MAXIMO) return "La contraseña es demasiado larga (máximo 72 caracteres).";
+
+  // Supabase Auth (Attack Protection) exige minúscula, mayúscula, número y símbolo.
+  // Lo revisamos antes para decir exactamente qué falta.
+  const falta: string[] = [];
+  if (!/[a-z]/.test(password)) falta.push("una minúscula");
+  if (!/[A-Z]/.test(password)) falta.push("una mayúscula");
+  if (!/[0-9]/.test(password)) falta.push("un número");
+  if (!SIMBOLOS.test(password)) falta.push("un símbolo (como ! # $ % - _ .)");
+  if (falta.length) return `A tu contraseña le falta ${unir(falta)}.`;
 
   const n = normalizar(password);
   const r = raiz(password);

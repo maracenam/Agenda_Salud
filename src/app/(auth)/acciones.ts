@@ -57,7 +57,7 @@ export async function registrar(formData: FormData) {
       error.code === "user_already_exists"
         ? "Ya existe una cuenta con ese email."
         : error.code === "weak_password"
-          ? "Elige una contraseña más segura: al menos 10 caracteres, que no sea fácil de adivinar."
+          ? "Elige una contraseña más segura: al menos 10 caracteres, con mayúscula, minúscula, número y símbolo."
           : error.code === "over_email_send_rate_limit" || error.status === 429
             ? "Demasiados intentos. Espera unos minutos e intenta de nuevo."
             : "No pudimos crear la cuenta. Revisa los datos e intenta de nuevo.";
