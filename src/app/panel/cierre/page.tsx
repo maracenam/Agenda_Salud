@@ -3,8 +3,9 @@ import { Aviso } from "@/components/aviso";
 import { CamposCobro } from "@/components/cobro-cita";
 import { FlechaAtras } from "@/components/marca";
 import { sugerenciasCobro } from "@/lib/cobros";
-import { esFechaValida, formatoDia, formatoHora, hoyChile, inicioDiaChile, instanteActual, sumarDias } from "@/lib/fechas";
-import { nombrePrevision, type Prevision } from "@/lib/ingresos";
+import { esFechaValida, formatoDia, formatoHora, formatoPrecio, hoyChile, inicioDiaChile, instanteActual, sumarDias } from "@/lib/fechas";
+import { desglosar, llevaIva, nombrePrevision, TASA_IVA, type Prevision, type TratamientoIva } from "@/lib/ingresos";
+import { regimenDe } from "@/lib/consulta-ingresos";
 import { requerirProfesional } from "@/lib/sesion";
 import { cerrarDia } from "../acciones";
 import { Formulario } from "@/components/formulario";
@@ -16,7 +17,7 @@ type Fila = {
   inicio: string;
   estado: string;
   paciente: { nombre: string; prevision: Prevision | null; isapre: string | null } | null;
-  servicio: { nombre: string; precio: number | null } | null;
+  servicio: { nombre: string; precio: number | null; tratamiento_iva: TratamientoIva | null } | null;
   pago: { id: string } | null;
 };
 
@@ -27,7 +28,7 @@ export default async function Cierre({ searchParams }: PageProps<"/panel/cierre"
   const fecha = esFechaValida(sp.fecha as string) ? (sp.fecha as string) : hoyChile();
   const { data } = await supabase
     .from("citas")
-    .select("id, inicio, estado, paciente:perfiles!citas_paciente_id_fkey(nombre, prevision, isapre), servicio:servicios(nombre, precio), pago:pagos(id)")
+    .select("id, inicio, estado, paciente:perfiles!citas_paciente_id_fkey(nombre, prevision, isapre), servicio:servicios(nombre, precio, tratamiento_iva), pago:pagos(id)")
     .eq("profesional_id", id)
     .in("estado", ["confirmada", "completada"])
     .gte("inicio", inicioDiaChile(fecha).toISOString())
@@ -39,6 +40,16 @@ export default async function Cierre({ searchParams }: PageProps<"/panel/cierre"
   );
   const sug = await sugerenciasCobro(supabase, id, filas.map((c) => ({ id: c.id, precio: c.servicio?.precio ?? null, prevision: c.paciente?.prevision ?? null })));
   const aquí = `/panel/cierre?fecha=${fecha}`;
+  // CU-17: cuánto es impuesto si se cobra lo propuesto, con el régimen actual.
+  const { regimen } = await regimenDe(supabase, id);
+  const anio = Number(fecha.slice(0, 4));
+  const propuesto = filas.reduce(
+    (t, c) => {
+      const d = desglosar(sug[c.id].monto, regimen, llevaIva(regimen, c.servicio?.tratamiento_iva), anio);
+      return { bruto: t.bruto + d.bruto, iva: t.iva + d.iva, retencion: t.retencion + d.retencion, liquido: t.liquido + d.liquido };
+    },
+    { bruto: 0, iva: 0, retencion: 0, liquido: 0 },
+  );
 
   return (
     <div className="space-y-6">
@@ -80,7 +91,14 @@ export default async function Cierre({ searchParams }: PageProps<"/panel/cierre"
               </li>
             ))}
           </ul>
-          <div className="rounded-b-xl border-t border-slate-200 bg-slate-50 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-b-xl border-t border-slate-200 bg-slate-50 px-5 py-4">
+            <dl aria-label="Si cobras lo propuesto" className="flex flex-wrap gap-x-6 gap-y-1 text-[15px]">
+              <div><dt className="text-sm text-slate-600">Propuesto</dt><dd className="cifra font-semibold">{formatoPrecio(propuesto.bruto)}</dd></div>
+              {propuesto.iva > 0 && <div><dt className="text-sm text-slate-600">IVA incluido ({TASA_IVA}%)</dt><dd className="cifra font-semibold">{formatoPrecio(propuesto.iva)}</dd></div>}
+              {regimen === "honorarios" && <div><dt className="text-sm text-slate-600">Retención estimada</dt><dd className="cifra font-semibold">{formatoPrecio(propuesto.retencion)}</dd></div>}
+              {regimen === "exento" && propuesto.iva === 0 && <div><dt className="text-sm text-slate-600">Impuesto</dt><dd className="font-semibold">Exento de IVA</dd></div>}
+              <div><dt className="text-sm text-slate-600">Te queda</dt><dd className="cifra font-semibold">{formatoPrecio(propuesto.liquido)}</dd></div>
+            </dl>
             <button className="btn">Cerrar el día</button>
           </div>
         </Formulario>

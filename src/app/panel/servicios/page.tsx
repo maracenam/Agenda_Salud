@@ -2,14 +2,16 @@ import { Aviso } from "@/components/aviso";
 import { formatoPrecio } from "@/lib/fechas";
 import { requerirProfesional } from "@/lib/sesion";
 import { moduloDe } from "@/lib/especialidades";
+import { regimenDe } from "@/lib/consulta-ingresos";
+import { type Regimen } from "@/lib/ingresos";
 import { alternarServicio, guardarServicio } from "../acciones";
 import { Formulario } from "@/components/formulario";
 
 export const metadata = { title: "Prestaciones" };
 
-type Servicio = { id: string; nombre: string; descripcion: string | null; duracion_min: number; precio: number | null; activo: boolean };
+type Servicio = { id: string; nombre: string; descripcion: string | null; duracion_min: number; precio: number | null; activo: boolean; tratamiento_iva: "exento" | "afecto" | null };
 
-function FormServicio({ s, ejemplo }: { s?: Servicio; ejemplo: string }) {
+function FormServicio({ s, ejemplo, regimen }: { s?: Servicio; ejemplo: string; regimen: Regimen }) {
   const k = s?.id ?? "nueva";
   return (
     <Formulario action={guardarServicio} limpiarAlGuardar={!s} className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_8rem_9rem] sm:items-end">
@@ -31,6 +33,17 @@ function FormServicio({ s, ejemplo }: { s?: Servicio; ejemplo: string }) {
         <label className="etiqueta" htmlFor={`descripcion-${k}`}>Descripción para pacientes</label>
         <input className="campo" id={`descripcion-${k}`} name="descripcion" defaultValue={s?.descripcion ?? ""} placeholder="Qué incluye y qué traer, en una línea" />
       </div>
+      {regimen !== "honorarios" && (
+        <div className="sm:col-span-3">
+          <label className="etiqueta" htmlFor={`iva-${k}`}>IVA de esta prestación</label>
+          <select className="campo sm:w-80" id={`iva-${k}`} name="tratamiento_iva" defaultValue={s?.tratamiento_iva ?? ""} aria-describedby={`iva-ayuda-${k}`}>
+            <option value="">Como en mi perfil ({regimen === "afecto" ? "con IVA" : "exenta"})</option>
+            <option value="exento">Exenta de IVA</option>
+            <option value="afecto">Con IVA incluido en el precio</option>
+          </select>
+          <p id={`iva-ayuda-${k}`} className="mt-1.5 text-sm text-slate-600">Las prestaciones de salud ambulatorias suelen ser exentas. Si dudas, confírmalo con tu contador.</p>
+        </div>
+      )}
       <div className="sm:col-span-3">
         <button className="btn">{s ? "Guardar cambios" : "Agregar prestación"}</button>
       </div>
@@ -41,9 +54,10 @@ function FormServicio({ s, ejemplo }: { s?: Servicio; ejemplo: string }) {
 export default async function Servicios({ searchParams }: PageProps<"/panel/servicios">) {
   const sp = await searchParams;
   const { id, supabase } = await requerirProfesional();
-  const [{ data }, { data: pro }] = await Promise.all([
+  const [{ data }, { data: pro }, { regimen }] = await Promise.all([
     supabase.from("servicios").select("*").eq("profesional_id", id).eq("para_una_cita", false).order("creado_en"),
     supabase.from("profesionales").select("especialidad:especialidades(slug)").eq("id", id).single(),
+    regimenDe(supabase, id),
   ]);
   const modulo = moduloDe((pro?.especialidad as unknown as { slug: string } | null)?.slug);
   const ejemplo = modulo.prestaciones[0]?.nombre ?? "Consulta";
@@ -68,6 +82,7 @@ export default async function Servicios({ searchParams }: PageProps<"/panel/serv
                   <span className="min-w-0">
                     <span className={`block font-semibold ${s.activo ? "" : "text-slate-500"}`}>{s.nombre}</span>
                     {s.descripcion && <span className="block truncate text-sm text-slate-600">{s.descripcion}</span>}
+                    {regimen !== "honorarios" && s.tratamiento_iva && <span className="mt-1 inline-block rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">{s.tratamiento_iva === "afecto" ? "Con IVA" : "Exenta de IVA"}</span>}
                   </span>
                   <span className="cifra text-[15px] text-slate-700 max-sm:hidden">{s.duracion_min} min</span>
                   <span className="cifra text-right text-[15px] max-sm:hidden">{s.precio != null ? formatoPrecio(s.precio) : <span className="font-normal text-slate-500">Sin precio</span>}</span>
@@ -78,7 +93,7 @@ export default async function Servicios({ searchParams }: PageProps<"/panel/serv
                   <span className="cifra text-sm text-slate-600 sm:hidden">{s.duracion_min} min{s.precio != null ? `, ${formatoPrecio(s.precio)}` : ""}</span>
                 </summary>
                 <div className="space-y-4 border-t border-slate-200 bg-slate-50 px-5 py-5">
-                  <FormServicio s={s} ejemplo={ejemplo} />
+                  <FormServicio s={s} ejemplo={ejemplo} regimen={regimen} />
                   <form action={alternarServicio} className="border-t border-slate-200 pt-4">
                     <input type="hidden" name="id" value={s.id} />
                     <input type="hidden" name="activo" value={String(!s.activo)} />
@@ -112,7 +127,7 @@ export default async function Servicios({ searchParams }: PageProps<"/panel/serv
             </div>
           )}
           <div className={sugerencias.length > 0 ? "border-t border-slate-200 pt-5" : ""}>
-            <FormServicio ejemplo={ejemplo} />
+            <FormServicio ejemplo={ejemplo} regimen={regimen} />
           </div>
         </div>
       </section>
