@@ -6,6 +6,8 @@ import { Aviso, EstadoCita } from "@/components/aviso";
 import { formatoFechaCorta, formatoFechaHora, hoyChile } from "@/lib/fechas";
 import { edadAnios } from "@/lib/calculos";
 import { datosDelModulo, moduloDe, type Campo, type Datos } from "@/lib/especialidades";
+import { plantillaEnUso } from "@/lib/plantilla-activa";
+import { admitirPrevios, camposRetirados, visible } from "@/lib/plantillas";
 import { requerirProfesional } from "@/lib/sesion";
 import { derivarPaciente, guardarFicha, registrarAtencion } from "../../acciones";
 import { Formulario } from "@/components/formulario";
@@ -53,6 +55,19 @@ function CampoModulo({ c, valor, prefijo }: { c: Campo; valor: Datos[string] | u
   );
 }
 
+/** Ancho de cada campo en la grilla de 4 columnas de la ficha: los números cortos caben de a cuatro. */
+function anchoCampo(c: Campo) {
+  if (c.tipo === "texto" && (c.filas ?? 1) > 1) return "col-span-4";
+  if (c.tipo === "numero" && c.etiqueta.length <= 10 && !c.unidad) return "col-span-1";
+  return "col-span-2";
+}
+
+/** Valor de un campo retirado, sin saber su tipo: fechas y decimales a la chilena. */
+function valorSuelto(v: Datos[string]) {
+  if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return formatoFechaCorta(v + "T12:00:00");
+  return String(v).replace(/^(-?\d+)\.(\d+)$/, "$1,$2");
+}
+
 function valorLegible(c: Campo, v: Datos[string]) {
   if (c.tipo === "fecha" && typeof v === "string") return formatoFechaCorta(v + "T12:00:00");
   if (c.tipo === "numero") return `${String(v).replace(".", ",")}${c.unidad ? ` ${c.unidad}` : ""}`;
@@ -65,12 +80,12 @@ export default async function FichaPaciente({ params, searchParams }: PageProps<
   if (!/^[0-9a-f-]{36}$/i.test(pacienteId)) notFound();
   const { id, supabase } = await requerirProfesional();
 
-  const [{ data: paciente }, { data: ficha }, { data: atenciones }, { data: citas }, { data: pro }, { data: colegas }] = await Promise.all([
+  const [{ data: paciente }, { data: ficha }, { data: atenciones }, { data: citas }, plantilla, { data: colegas }] = await Promise.all([
     supabase.from("perfiles").select("id, nombre, email, rut, telefono, fecha_nacimiento, prevision, isapre").eq("id", pacienteId).maybeSingle(),
     supabase.from("fichas").select("*").eq("profesional_id", id).eq("paciente_id", pacienteId).maybeSingle(),
     supabase.from("atenciones").select("*").eq("profesional_id", id).eq("paciente_id", pacienteId).order("fecha", { ascending: false }),
     supabase.from("citas").select("id, inicio, estado, servicio:servicios(nombre)").eq("profesional_id", id).eq("paciente_id", pacienteId).order("inicio", { ascending: false }),
-    supabase.from("profesionales").select("especialidad:especialidades(slug, nombre)").eq("id", id).single(),
+    plantillaEnUso(supabase, id),
     supabase.from("profesionales").select("id, nombre, especialidad:especialidades(nombre)").eq("publicado", true).neq("id", id).order("nombre").limit(300),
   ]);
   if (!paciente || !citas?.length) notFound();
@@ -78,11 +93,14 @@ export default async function FichaPaciente({ params, searchParams }: PageProps<
   await supabase.rpc("registrar_lectura_ficha", { p_paciente: pacienteId });
 
   const f = ficha as Ficha | null;
-  const esp = pro?.especialidad as unknown as { slug: string; nombre: string } | null;
-  const modulo = moduloDe(esp?.slug);
+  const modulo = moduloDe(plantilla.slug);
   const hoy = hoyChile();
-  const datosFicha = datosDelModulo(ficha?.datos_especialidad, modulo.slug);
-  const datosAtenciones = (atenciones ?? []).map((a) => datosDelModulo(a.datos_especialidad, modulo.slug));
+  const datosFicha = datosDelModulo(ficha?.datos_especialidad, plantilla.slug);
+  const datosAtenciones = (atenciones ?? []).map((a) => datosDelModulo(a.datos_especialidad, plantilla.slug));
+  // Lo escrito en campos que la plantilla ya no muestra: se ve, pero no se edita.
+  const retiradosFicha = camposRetirados(datosFicha, plantilla);
+  const verAt = (c: "diagnostico" | "indicaciones" | "notas") => visible(plantilla, `atencion.${c}`);
+  const verFicha = (c: "antecedentes" | "medicamentos" | "diagnostico" | "tratamiento" | "observaciones") => visible(plantilla, `ficha.${c}`);
   const tarjetas = modulo.resumen(datosFicha, datosAtenciones, hoy);
   const citaActual = typeof sp.cita === "string" ? citas.find((c) => c.id === sp.cita) : undefined;
   const años = edadAnios(paciente.fecha_nacimiento, hoy);
@@ -143,23 +161,29 @@ export default async function FichaPaciente({ params, searchParams }: PageProps<
                 <label className="etiqueta" htmlFor="motivo">Motivo de consulta</label>
                 <input className="campo" id="motivo" name="motivo" defaultValue={citaActual ? nombreServicio(citaActual) ?? "" : ""} />
               </div>
-              {modulo.atencion.length > 0 && (
+              {plantilla.atencion.length > 0 && (
                 <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2 lg:grid-cols-4">
-                  {modulo.atencion.map((c) => <CampoModulo key={c.clave} c={c} valor={undefined} prefijo="at_" />)}
+                  {plantilla.atencion.map((c) => <CampoModulo key={c.clave} c={c} valor={undefined} prefijo="at_" />)}
                 </div>
               )}
-              <div>
-                <label className="etiqueta" htmlFor="at_diagnostico">Diagnóstico</label>
-                <textarea className="campo" id="at_diagnostico" name="diagnostico" rows={3} />
-              </div>
-              <div>
-                <label className="etiqueta" htmlFor="indicaciones">Indicaciones</label>
-                <textarea className="campo" id="indicaciones" name="indicaciones" rows={3} />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="etiqueta" htmlFor="notas">Notas de evolución</label>
-                <textarea className="campo" id="notas" name="notas" rows={4} />
-              </div>
+              {verAt("diagnostico") && (
+                <div className={verAt("indicaciones") ? "" : "sm:col-span-2"}>
+                  <label className="etiqueta" htmlFor="at_diagnostico">Diagnóstico</label>
+                  <textarea className="campo" id="at_diagnostico" name="diagnostico" rows={3} />
+                </div>
+              )}
+              {verAt("indicaciones") && (
+                <div className={verAt("diagnostico") ? "" : "sm:col-span-2"}>
+                  <label className="etiqueta" htmlFor="indicaciones">Indicaciones</label>
+                  <textarea className="campo" id="indicaciones" name="indicaciones" rows={3} />
+                </div>
+              )}
+              {verAt("notas") && (
+                <div className="sm:col-span-2">
+                  <label className="etiqueta" htmlFor="notas">Notas de evolución</label>
+                  <textarea className="campo" id="notas" name="notas" rows={4} />
+                </div>
+              )}
               <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
                 <button className="btn">Guardar atención</button>
                 {citaActual && <p className="text-sm text-slate-600">La cita quedará marcada como atendida.</p>}
@@ -182,13 +206,23 @@ export default async function FichaPaciente({ params, searchParams }: PageProps<
                       {a.motivo && <p className="text-sm text-slate-600">{a.motivo}</p>}
                     </div>
                     <div className="space-y-2 text-[15px]">
-                    {modulo.atencion.some((c) => datosAtenciones[i][c.clave] != null) && (
-                      <dl className="flex flex-wrap gap-x-5 gap-y-1">
-                        {modulo.atencion.filter((c) => datosAtenciones[i][c.clave] != null).map((c) => (
-                          <div key={c.clave} className="flex gap-1.5"><dt className="text-sm font-semibold text-slate-600">{c.etiqueta}</dt><dd className="cifra">{valorLegible(c, datosAtenciones[i][c.clave])}</dd></div>
-                        ))}
-                      </dl>
-                    )}
+                    {(() => {
+                      // Mediciones de la plantilla actual y, si hay, las de campos que ya se quitaron.
+                      const d = datosAtenciones[i];
+                      const actuales = plantilla.atencion.filter((c) => d[c.clave] != null);
+                      const otras = camposRetirados(d, plantilla);
+                      if (!actuales.length && !otras.length) return null;
+                      return (
+                        <dl className="flex flex-wrap gap-x-5 gap-y-1">
+                          {actuales.map((c) => (
+                            <div key={c.clave} className="flex gap-1.5"><dt className="text-sm font-semibold text-slate-600">{c.etiqueta}</dt><dd className="cifra">{valorLegible(c, d[c.clave])}</dd></div>
+                          ))}
+                          {otras.map((r) => (
+                            <div key={r.clave} className="flex gap-1.5"><dt className="text-sm font-semibold text-slate-600">{r.etiqueta}</dt><dd className="cifra">{valorSuelto(r.valor)}</dd></div>
+                          ))}
+                        </dl>
+                      );
+                    })()}
                     <dl className="space-y-2">
                       {a.diagnostico && <div><dt className="text-sm font-semibold text-slate-600">Diagnóstico</dt><dd>{a.diagnostico}</dd></div>}
                       {a.indicaciones && <div><dt className="text-sm font-semibold text-slate-600">Indicaciones</dt><dd className="whitespace-pre-line">{a.indicaciones}</dd></div>}
@@ -209,27 +243,53 @@ export default async function FichaPaciente({ params, searchParams }: PageProps<
               <h2 className="subtitulo flex items-center gap-2 self-center"><Ficha className="size-5 text-marca-700" />Ficha clínica</h2>
               {ficha && <span className="text-sm text-slate-600">Al día el {formatoFechaCorta(ficha.actualizado_en)}</span>}
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-slate-200 bg-slate-50 px-5 py-2.5 text-sm">
+              <span className="min-w-0 truncate text-slate-600">Plantilla: <span className="font-semibold text-tinta">{plantilla.nombre}</span></span>
+              <Link className="enlace font-semibold" href={plantilla.id ? `/panel/plantillas/${plantilla.id}?volver=${encodeURIComponent(`/panel/pacientes/${pacienteId}`)}` : "/panel/plantillas"}>
+                {plantilla.id ? "Editar campos" : "Personalizar"}
+              </Link>
+            </div>
             <div className="space-y-6 p-5">
-              {modulo.ficha.length > 0 && (
+              {plantilla.ficha.length > 0 && (
                 <fieldset>
-                  <legend className="mb-3 font-bold text-marca-800">{modulo.tituloFicha}</legend>
-                  <div className={`grid gap-3 ${modulo.slug === "matroneria" ? "grid-cols-4 [&>*:nth-child(n+5)]:col-span-2" : "grid-cols-2"}`}>
-                    {modulo.ficha.map((c) => <CampoModulo key={c.clave} c={c} valor={datosFicha[c.clave]} prefijo="esp_" />)}
+                  <legend className="mb-3 font-bold text-marca-800">{plantilla.id ? "Datos de la consulta" : modulo.tituloFicha}</legend>
+                  <div className="grid grid-cols-4 gap-3">
+                    {admitirPrevios(plantilla.ficha, datosFicha).map((c) => (
+                      <div key={c.clave} className={anchoCampo(c)}>
+                        <CampoModulo c={c} valor={datosFicha[c.clave]} prefijo="esp_" />
+                      </div>
+                    ))}
                   </div>
                 </fieldset>
               )}
-              <fieldset className={`space-y-3 ${modulo.ficha.length > 0 ? "border-t border-slate-200 pt-5" : ""}`}>
+              <fieldset className={`space-y-3 ${plantilla.ficha.length > 0 ? "border-t border-slate-200 pt-5" : ""}`}>
                 <legend className="float-left mb-3 w-full font-bold text-marca-800">Antecedentes</legend>
-                <Texto name="antecedentes" label="Mórbidos y quirúrgicos" f={f} />
+                {verFicha("antecedentes") && <Texto name="antecedentes" label="Mórbidos y quirúrgicos" f={f} />}
                 <Texto name="alergias" label="Alergias" f={f} rows={1} />
-                <Texto name="medicamentos" label="Medicamentos en uso" f={f} rows={1} />
+                {verFicha("medicamentos") && <Texto name="medicamentos" label="Medicamentos en uso" f={f} rows={1} />}
               </fieldset>
-              <fieldset className="space-y-3 border-t border-slate-200 pt-5">
-                <legend className="float-left mb-3 w-full font-bold text-marca-800">Estado actual</legend>
-                <Texto name="diagnostico" label="Diagnóstico" f={f} />
-                <Texto name="tratamiento" label="Tratamiento" f={f} />
-                <Texto name="observaciones" label="Observaciones" f={f} />
-              </fieldset>
+              {(verFicha("diagnostico") || verFicha("tratamiento") || verFicha("observaciones")) && (
+                <fieldset className="space-y-3 border-t border-slate-200 pt-5">
+                  <legend className="float-left mb-3 w-full font-bold text-marca-800">Estado actual</legend>
+                  {verFicha("diagnostico") && <Texto name="diagnostico" label="Diagnóstico" f={f} />}
+                  {verFicha("tratamiento") && <Texto name="tratamiento" label="Tratamiento" f={f} />}
+                  {verFicha("observaciones") && <Texto name="observaciones" label="Observaciones" f={f} />}
+                </fieldset>
+              )}
+              {retiradosFicha.length > 0 && (
+                <section aria-labelledby="retirados" className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4">
+                  <h3 id="retirados" className="text-sm font-bold text-slate-700">Campos que ya no usas</h3>
+                  <p className="mt-0.5 text-sm text-slate-600">Quedan guardados en la ficha. Para editarlos, vuelve a agregarlos a tu plantilla.</p>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-[15px]">
+                    {retiradosFicha.map((r) => (
+                      <div key={r.clave} className="min-w-0">
+                        <dt className="text-sm font-semibold text-slate-600">{r.etiqueta}</dt>
+                        <dd className="break-words">{valorSuelto(r.valor)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              )}
             </div>
             <div className="rounded-b-xl border-t border-slate-200 bg-slate-50 px-5 py-4">
               <button className="btn w-full">Guardar ficha</button>

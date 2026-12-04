@@ -51,9 +51,19 @@ function IconoIngresos({ className = "size-5" }: { className?: string }) {
   );
 }
 
+function IconoPlantilla({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="4" y="3.5" width="16" height="17" rx="2" />
+      <path d="M8 8h8M8 12h5M8 16h6" />
+    </svg>
+  );
+}
+
 const ENLACES = [
   { href: "/panel", t: "Agenda", I: Calendario },
   { href: "/panel/pacientes", t: "Pacientes", I: Ficha },
+  { href: "/panel/plantillas", t: "Plantillas de ficha", I: IconoPlantilla },
   { href: "/panel/horarios", t: "Horarios", I: Reloj },
   { href: "/panel/servicios", t: "Prestaciones", I: IconoLista },
   { href: "/panel/derivaciones", t: "Derivaciones", I: IconoDerivar },
