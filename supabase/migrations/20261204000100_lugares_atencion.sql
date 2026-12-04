@@ -364,7 +364,11 @@ revoke execute on function public.guardar_semana(jsonb) from anon, public;
 grant execute on function public.guardar_semana(jsonb) to authenticated;
 
 -- 8. Agendar desde el panel eligiendo el lugar de una hora libre ------------------------------------
-drop function public.agendar_desde_panel(uuid, timestamptz, uuid, text, integer, integer, boolean, boolean, text);
+-- La firma anterior (sin lugar) se aparta con otro nombre y sin permisos, para que la API
+-- no tenga dos versiones ambiguas. Se puede borrar en una migración posterior.
+alter function public.agendar_desde_panel(uuid, timestamptz, uuid, text, integer, integer, boolean, boolean, text)
+  rename to agendar_desde_panel_sin_lugar;
+revoke execute on function public.agendar_desde_panel_sin_lugar(uuid, timestamptz, uuid, text, integer, integer, boolean, boolean, text) from anon, authenticated, public;
 create function public.agendar_desde_panel(
   p_paciente uuid,
   p_inicio timestamptz,
