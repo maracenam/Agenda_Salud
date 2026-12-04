@@ -5,12 +5,12 @@ import { avisarDerivacion } from "@/lib/email";
 import { mensajeError } from "@/lib/errores";
 import { rutaSegura, volver, fallo } from "@/lib/redir";
 import { requerirProfesional } from "@/lib/sesion";
-import { inicioDiaChile } from "@/lib/fechas";
+import { hoyChile, inicioDiaChile } from "@/lib/fechas";
 import { datosDelModulo, leerCampos } from "@/lib/especialidades";
 import { plantillaEnUso } from "@/lib/plantilla-activa";
 import { admitirPrevios, fusionarDatos, visible, type Oculto } from "@/lib/plantillas";
 import { formatoPrecio } from "@/lib/fechas";
-import { esMedio, leerMonto, type MedioPago } from "@/lib/ingresos";
+import { esMedio, esRegimen, esTratamientoIva, leerMonto, type MedioPago } from "@/lib/ingresos";
 import { validarSemana } from "@/lib/semana";
 import { esUuid, MAX_LUGARES, validarLugar } from "@/lib/lugares";
 
@@ -47,6 +47,19 @@ export async function guardarPerfil(formData: FormData) {
     })
     .eq("id", id);
   if (error) return fallo(mensajeError(error));
+  // CU-17: régimen tributario, en su tabla privada.
+  const regimen = formData.get("regimen");
+  if (regimen != null) {
+    if (!esRegimen(regimen)) return fallo("Elige cómo boleteas.", "regimen");
+    const r = await supabase.from("datos_tributarios").upsert({ profesional_id: id, regimen }, { onConflict: "profesional_id" });
+    if (r.error) return fallo(mensajeError(r.error));
+    if (formData.get("reaplicar") === "on") {
+      const desde = inicioDiaChile(`${hoyChile().slice(0, 7)}-01`).toISOString();
+      const a = await supabase.rpc("reaplicar_regimen", { p_desde: desde });
+      if (a.error) return fallo(mensajeError(a.error));
+    }
+    revalidatePath("/panel/ingresos");
+  }
   revalidatePath("/panel", "layout");
   volver("/panel/perfil", "ok", publicar ? "Perfil guardado. Tu página está publicada." : "Perfil guardado.");
 }
@@ -61,6 +74,10 @@ export async function guardarServicio(formData: FormData) {
     duracion_min: num(formData, "duracion_min") ?? 30,
     precio: num(formData, "precio"),
     activo: formData.get("activo") !== "off",
+    // CU-17: solo se toca si el formulario trae el campo (aparece con régimen de empresa).
+    ...(formData.has("tratamiento_iva")
+      ? { tratamiento_iva: esTratamientoIva(formData.get("tratamiento_iva")) ? String(formData.get("tratamiento_iva")) : null }
+      : {}),
   };
   if (!datos.nombre) return fallo("Escribe el nombre de la prestación.", "nombre");
   const { error } = servicioId

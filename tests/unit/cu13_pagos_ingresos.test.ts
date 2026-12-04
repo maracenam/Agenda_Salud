@@ -120,6 +120,6 @@ describe("CU-14 exportar a Excel", () => {
     expect(csv.startsWith("﻿Fecha;Hora;Paciente")).toBe(true);
     const lineas = csv.trim().split("\r\n");
     expect(lineas).toHaveLength(2);
-    expect(lineas[1]).toBe("2026-11-03;09:00;Ana Pérez;11.111.111-1;Control;Fonasa;Bono Fonasa;123;12000;No;;");
+    expect(lineas[1]).toBe("2026-11-03;09:00;Ana Pérez;11.111.111-1;Control;Fonasa;Bono Fonasa;123;12000;No;;;;;;");
   });
 });

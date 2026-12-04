@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { Aviso } from "@/components/aviso";
 import { Flecha, FlechaAtras } from "@/components/marca";
-import { cobrosDelMes } from "@/lib/consulta-ingresos";
+import { cobrosDelMes, regimenDe } from "@/lib/consulta-ingresos";
 import { formatoFechaCorta, formatoPrecio, hoyChile } from "@/lib/fechas";
-import { mesValido, mesVecino, nombreMedio, resumenIngresos, URL_SII_BOLETAS } from "@/lib/ingresos";
+import { mesValido, mesVecino, nombreMedio, nombreRegimen, resumenIngresos, TASA_IVA, URL_SII_BOLETAS } from "@/lib/ingresos";
 import { requerirProfesional } from "@/lib/sesion";
 import { marcarBoletas } from "../acciones";
 import { ingresosPorLugar } from "@/lib/lugares";
@@ -29,20 +29,28 @@ export default async function Ingresos({ searchParams }: PageProps<"/panel/ingre
   const { id, supabase } = await requerirProfesional();
   const actual = hoyChile().slice(0, 7);
   const mes = mesValido(sp.mes) ?? actual;
-  const { cobros, error, anio } = await cobrosDelMes(supabase, id, mes);
+  const [{ cobros, error, anio }, trib] = await Promise.all([cobrosDelMes(supabase, id, mes), regimenDe(supabase, id)]);
   const r = resumenIngresos(cobros, anio);
   const pendientes = cobros.filter((c) => !c.boleta_emitida && c.monto > 0);
   const aquí = `/panel/ingresos?mes=${mes}`;
   const tasa = r.tasa.toLocaleString("es-CL");
   // CU-16: con más de un lugar en el mes, cuánto se cobró en cada uno.
   const porLugar = ingresosPorLugar(cobros);
+  const hayHonorarios = r.porTipo.some((t) => t.tipo === "honorarios");
+  const hayIva = r.porTipo.some((t) => t.tipo === "afecto");
+  const tituloImpuesto = hayIva && hayHonorarios ? "IVA y retención" : hayIva ? `IVA incluido (${TASA_IVA}%)` : hayHonorarios || r.total === 0 ? `Retención estimada (${tasa}%)` : "Impuestos";
+  const detalleImpuesto = hayIva && hayHonorarios
+    ? `IVA ${formatoPrecio(r.iva)} · retención ${formatoPrecio(r.retencion)}`
+    : hayIva ? "Lo declaras y pagas en tu F29"
+    : hayHonorarios && r.porTipo.length > 1 ? "Solo sobre los honorarios"
+    : hayHonorarios || r.total === 0 ? "Si boleteas todo lo cobrado" : "Tus prestaciones son exentas";
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="titulo">Mis ingresos</h1>
-          <p className="mt-1 text-[15px] text-slate-600 first-letter:uppercase">{nombreMes(mes)}</p>
+          <p className="mt-1 text-[15px] text-slate-600"><span className="inline-block first-letter:uppercase">{nombreMes(mes)}</span> · {nombreRegimen(trib.regimen)} · <Link className="enlace" href="/panel/perfil#regimen">{trib.elegido ? "Cambiar" : "Elegir cómo boleteas"}</Link></p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex rounded-lg border border-slate-300 bg-white">
@@ -63,7 +71,7 @@ export default async function Ingresos({ searchParams }: PageProps<"/panel/ingre
 
       <section aria-label="Resumen del mes" className="grid overflow-hidden rounded-xl border border-slate-200 bg-white sm:grid-cols-3 [&>*]:border-slate-200 [&>*]:max-sm:border-b sm:[&>*]:border-r sm:[&>*:last-child]:border-r-0">
         <Cifra titulo="Cobrado" valor={formatoPrecio(r.total)} detalle={`${r.cantidad} ${r.cantidad === 1 ? "atención cobrada" : "atenciones cobradas"}`} />
-        <Cifra titulo={`Retención estimada (${tasa}%)`} valor={formatoPrecio(r.retencion)} detalle="Si boleteas todo lo cobrado" />
+        <Cifra titulo={tituloImpuesto} valor={formatoPrecio(r.impuestos)} detalle={detalleImpuesto} />
         <Cifra titulo="Te queda, estimado" valor={formatoPrecio(r.liquido)} detalle="Antes de gastos de la consulta" />
       </section>
 
@@ -87,6 +95,16 @@ export default async function Ingresos({ searchParams }: PageProps<"/panel/ingre
                 </li>
               ))}
             </ul>
+          )}
+          {r.porTipo.length > 1 && (
+            <>
+              <h2 className="subtitulo mt-6 border-t border-slate-200 pt-5">Por tipo de cobro</h2>
+              <ul className="mt-3 space-y-2 text-[15px]">
+                {r.porTipo.map((t) => (
+                  <li key={t.tipo} className="flex justify-between gap-3"><span>{t.t}</span><span className="cifra">{formatoPrecio(t.monto)}</span></li>
+                ))}
+              </ul>
+            </>
           )}
         </section>
 
@@ -113,14 +131,14 @@ export default async function Ingresos({ searchParams }: PageProps<"/panel/ingre
         <section aria-labelledby="boletas" className="rounded-xl border border-slate-200 bg-white">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 p-5">
             <div>
-              <h2 id="boletas" className="subtitulo">Boletas de honorarios</h2>
+              <h2 id="boletas" className="subtitulo">{trib.regimen === "honorarios" ? "Boletas de honorarios" : "Boletas y facturas"}</h2>
               <p className="mt-1 text-[15px] text-slate-600">
                 {pendientes.length === 0
                   ? "Todo lo cobrado este mes tiene boleta."
                   : `${pendientes.length} ${pendientes.length === 1 ? "atención" : "atenciones"} sin boleta, por ${formatoPrecio(r.montoSinBoleta)}.`}
               </p>
             </div>
-            <a className="btn-sec" href={URL_SII_BOLETAS} target="_blank" rel="noopener noreferrer">Emitir en el SII ↗</a>
+            {trib.regimen === "honorarios" && <a className="btn-sec" href={URL_SII_BOLETAS} target="_blank" rel="noopener noreferrer">Emitir en el SII ↗</a>}
           </div>
           {cobros.length > 0 && (
             <form action={marcarBoletas}>
@@ -148,7 +166,7 @@ export default async function Ingresos({ searchParams }: PageProps<"/panel/ingre
                           <td className="cifra py-2.5 pr-3 whitespace-nowrap">{formatoFechaCorta(c.fecha)}</td>
                           <td className="max-w-[14rem] truncate py-2.5 pr-3">{c.paciente?.nombre}</td>
                           <td className="py-2.5 pr-3 whitespace-nowrap">{nombreMedio(c.medio)}{c.folio_bono ? <span className="text-slate-500"> · {c.folio_bono}</span> : null}</td>
-                          <td className="cifra py-2.5 pr-3 text-right">{formatoPrecio(c.monto)}</td>
+                          <td className="cifra py-2.5 pr-3 text-right whitespace-nowrap">{formatoPrecio(c.monto)}{c.afecto_iva && <span className="block text-xs font-normal text-slate-500">IVA incluido</span>}</td>
                           <td className="py-2.5 pr-5 whitespace-nowrap">
                             {c.monto === 0 ? <span className="text-slate-500">Sin cobro</span> : c.boleta_emitida ? <span className="text-acento">Emitida{c.boleta_numero ? ` N° ${c.boleta_numero}` : ""}</span> : <span className="font-semibold text-alerta">Pendiente</span>}
                           </td>
@@ -173,7 +191,9 @@ export default async function Ingresos({ searchParams }: PageProps<"/panel/ingre
       </div>
 
       <p className="max-w-[70ch] text-sm text-slate-600">
-        La retención es una estimación con la tasa de {anio} ({tasa}%). Si la paciente es persona natural, la retención la pagas tú al SII; se abona a tu declaración de renta de abril. Esto no reemplaza la asesoría de un contador.
+        {hayHonorarios || r.total === 0 ? `La retención es una estimación con la tasa de ${anio} (${tasa}%). Si la paciente es persona natural, la retención la pagas tú al SII; se abona a tu declaración de renta de abril. ` : ""}
+        {hayIva ? `El IVA se calcula como incluido en lo cobrado (${TASA_IVA}%): lo cobrado dividido por 1,19 es el neto. ` : ""}
+        Cada cobro se calcula con cómo boleteabas el día que lo registraste. Esto no reemplaza la asesoría de un contador.
       </p>
     </div>
   );
