@@ -24,6 +24,7 @@ export async function GET(req: Request) {
       monto: c.monto,
       boleta: c.boleta_emitida,
       boleta_numero: c.boleta_numero,
+      lugar: c.cita?.lugar?.nombre ?? null,
     })),
   );
   return new NextResponse(csv, {

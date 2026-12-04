@@ -6,6 +6,7 @@ import { formatoFechaCorta, formatoPrecio, hoyChile } from "@/lib/fechas";
 import { mesValido, mesVecino, nombreMedio, resumenIngresos, URL_SII_BOLETAS } from "@/lib/ingresos";
 import { requerirProfesional } from "@/lib/sesion";
 import { marcarBoletas } from "../acciones";
+import { ingresosPorLugar } from "@/lib/lugares";
 
 export const metadata = { title: "Mis ingresos" };
 
@@ -33,6 +34,8 @@ export default async function Ingresos({ searchParams }: PageProps<"/panel/ingre
   const pendientes = cobros.filter((c) => !c.boleta_emitida && c.monto > 0);
   const aquí = `/panel/ingresos?mes=${mes}`;
   const tasa = r.tasa.toLocaleString("es-CL");
+  // CU-16: con más de un lugar en el mes, cuánto se cobró en cada uno.
+  const porLugar = ingresosPorLugar(cobros);
 
   return (
     <div className="space-y-6">
@@ -65,6 +68,7 @@ export default async function Ingresos({ searchParams }: PageProps<"/panel/ingre
       </section>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[20rem_minmax(0,1fr)] xl:items-start">
+        <div className="space-y-6">
         <section aria-labelledby="por-medio" className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 id="por-medio" className="subtitulo">Por medio de pago</h2>
           {r.porMedio.length === 0 ? (
@@ -85,6 +89,26 @@ export default async function Ingresos({ searchParams }: PageProps<"/panel/ingre
             </ul>
           )}
         </section>
+
+        {porLugar.length > 1 && (
+          <section aria-labelledby="por-lugar" className="rounded-xl border border-slate-200 bg-white p-5">
+            <h2 id="por-lugar" className="subtitulo">Por lugar de atención</h2>
+            <ul className="mt-4 space-y-3">
+              {porLugar.map((l) => (
+                <li key={l.id ?? "-"}>
+                  <div className="flex justify-between gap-3 text-[15px]">
+                    <span className="min-w-0 truncate">{l.nombre} <span className="text-slate-500">· {l.cantidad}</span></span>
+                    <span className="cifra">{formatoPrecio(l.monto)}</span>
+                  </div>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100">
+                    <span className="block h-full rounded-full bg-acento" style={{ width: `${r.total ? (l.monto / r.total) * 100 : 0}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        </div>
 
         <section aria-labelledby="boletas" className="rounded-xl border border-slate-200 bg-white">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 p-5">

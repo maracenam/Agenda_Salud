@@ -9,6 +9,8 @@ type Props = {
   /** Prestación de la lista. Sin ella se usa `duracion` (prestación escrita en el panel). */
   servicioId?: string;
   duracion?: number;
+  /** CU-16: solo las horas de este lugar de atención. */
+  lugarId?: string;
   /** Panel: ofrecer "Otra hora" y dejar elegir días sin horario. */
   horaLibre?: ContextoHoraLibre;
   formId?: string;
@@ -28,12 +30,10 @@ type Props = {
   extra?: React.ReactNode;
 };
 
-export async function SelectorBloques({ supabase, servicioId, duracion, horaLibre, formId, fecha, diasConHorario, rutaBase, accion, ocultos, textoBoton = "Confirmar reserva", conMotivo, ejemploMotivo = "Por ejemplo, primera consulta", etiquetaMotivo = "Motivo de consulta, si quieres contarlo", extra }: Props) {
+export async function SelectorBloques({ supabase, servicioId, duracion, lugarId, horaLibre, formId, fecha, diasConHorario, rutaBase, accion, ocultos, textoBoton = "Confirmar reserva", conMotivo, ejemploMotivo = "Por ejemplo, primera consulta", etiquetaMotivo = "Motivo de consulta, si quieres contarlo", extra }: Props) {
   const hoy = hoyChile();
   const dias = Array.from({ length: 21 }, (_, i) => sumarDias(hoy, i));
-  const { data: bloques, error } = servicioId
-    ? await supabase.rpc("bloques_disponibles", { p_servicio: servicioId, p_fecha: fecha })
-    : await supabase.rpc("bloques_libres_panel", { p_fecha: fecha, p_duracion: duracion });
+  const { data: bloques, error } = await cargarHoras(supabase, { servicioId, duracion, fecha, lugarId });
   const lista = (bloques ?? []) as { inicio: string; fin: string }[];
   const sep = rutaBase.includes("?") ? "&" : "?";
   const hayHoras = !error && (lista.length > 0 || !!horaLibre);
@@ -76,6 +76,7 @@ export async function SelectorBloques({ supabase, servicioId, duracion, horaLibr
         {Object.entries(ocultos).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
         ))}
+        {lugarId && <input type="hidden" name="lugar" value={lugarId} />}
         <fieldset>
           <legend className="mb-3 flex w-full flex-wrap items-baseline justify-between gap-2">
             <span className="text-lg font-bold">Hora</span>
@@ -107,4 +108,21 @@ export async function SelectorBloques({ supabase, servicioId, duracion, horaLibr
       </Formulario>
     </div>
   );
+}
+
+/**
+ * Horas libres del día. Con la migración de lugares (CU-16) se usan las funciones que filtran por
+ * lugar; si la base aún no la tiene (despliegue antes de migrar), se cae a las anteriores.
+ */
+async function cargarHoras(
+  supabase: SupabaseClient,
+  { servicioId, duracion, fecha, lugarId }: { servicioId?: string; duracion?: number; fecha: string; lugarId?: string },
+) {
+  const r = servicioId
+    ? await supabase.rpc("horas_disponibles", { p_servicio: servicioId, p_fecha: fecha, p_lugar: lugarId ?? null })
+    : await supabase.rpc("horas_libres_panel", { p_fecha: fecha, p_duracion: duracion, p_lugar: lugarId ?? null });
+  if (r.error?.code !== "PGRST202") return r;
+  return servicioId
+    ? await supabase.rpc("bloques_disponibles", { p_servicio: servicioId, p_fecha: fecha })
+    : await supabase.rpc("bloques_libres_panel", { p_fecha: fecha, p_duracion: duracion });
 }

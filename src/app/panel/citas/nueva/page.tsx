@@ -10,6 +10,8 @@ import { DURACIONES, type Rango } from "@/lib/hora-libre";
 import { iniciales } from "@/lib/iniciales";
 import { requerirProfesional } from "@/lib/sesion";
 import { agendarDesdePanel } from "./acciones";
+import { ElegirLugar } from "@/components/elegir-lugar";
+import { diasDeLugar, elegirLugar, type Lugar } from "@/lib/lugares";
 
 export const metadata = { title: "Nueva cita" };
 
@@ -53,12 +55,18 @@ export default async function NuevaCita({ searchParams }: PageProps<"/panel/cita
   const fecha = esFechaValida(sp.fecha as string) ? (sp.fecha as string) : hoyChile();
 
   // RLS: perfiles solo devuelve a la propia profesional y a sus pacientes.
-  const [{ data: perfiles }, { data: servicios }, { data: horarios }, { data: pro }] = await Promise.all([
+  const [{ data: perfiles }, { data: servicios }, { data: horarios }, { data: pro }, { data: lugaresBD }] = await Promise.all([
     supabase.from("perfiles").select("id, nombre, rut, telefono").neq("id", id).order("nombre").limit(2000),
     supabase.from("servicios").select("id, nombre, duracion_min, precio").eq("profesional_id", id).eq("activo", true).order("nombre"),
-    supabase.from("horarios").select("dia_semana, hora_inicio, hora_fin").eq("profesional_id", id),
+    supabase.from("horarios").select("dia_semana, hora_inicio, hora_fin, lugar_id").eq("profesional_id", id),
     supabase.from("profesionales").select("especialidad:especialidades(slug)").eq("id", id).single(),
+    supabase.from("lugares").select("id, nombre, direccion, comuna, color").eq("profesional_id", id).eq("activo", true).order("creado_en").order("id"),
   ]);
+  // CU-16: con varios lugares se elige dónde será la cita; las horas y días son los de ese lugar.
+  const lugares = (lugaresBD ?? []) as Lugar[];
+  const varios = lugares.length > 1;
+  const lugar = varios ? elegirLugar(lugares, sp.lugar) : undefined;
+  const horariosLugar = (horarios ?? []).filter((h) => !lugar || h.lugar_id === lugar.id);
   const pacientes = (perfiles ?? []) as Paciente[];
   const elegida = UUID.test(pacienteParam) ? pacientes.find((p) => p.id === pacienteParam) : undefined;
   const lista = servicios ?? [];
@@ -77,6 +85,7 @@ export default async function NuevaCita({ searchParams }: PageProps<"/panel/cita
       servicio: otra ? "otra" : servicio?.id,
       duracion: otra ? String(duracionOtra) : undefined,
       fecha: sp.fecha ? fecha : undefined,
+      lugar: lugar?.id,
       ...cambios,
     };
     const p = new URLSearchParams(Object.entries(base).filter((e): e is [string, string] => !!e[1]));
@@ -96,7 +105,7 @@ export default async function NuevaCita({ searchParams }: PageProps<"/panel/cita
     ]);
     horaLibre = {
       duracion: otra ? duracionOtra : servicio!.duracion_min,
-      horarios: (horarios ?? [])
+      horarios: horariosLugar
         .filter((h) => h.dia_semana === diaSemana(fecha))
         .map((h) => ({ ini: Number(h.hora_inicio.slice(0, 2)) * 60 + Number(h.hora_inicio.slice(3, 5)), fin: Number(h.hora_fin.slice(0, 2)) * 60 + Number(h.hora_fin.slice(3, 5)) }))
         .sort((a, b) => a.ini - b.ini),
@@ -215,14 +224,22 @@ export default async function NuevaCita({ searchParams }: PageProps<"/panel/cita
         {!conPaciente || !conPrestacion ? (
           <p className="text-[15px] text-slate-600">Elige {!conPaciente ? "a tu paciente" : ""}{!conPaciente && !conPrestacion ? " y " : ""}{!conPrestacion ? "la prestación" : ""} para ver tus horas libres.</p>
         ) : (
+          <div className="space-y-8">
+          <ElegirLugar
+            lugares={lugares.map((l) => ({ ...l, dias: diasDeLugar(horarios ?? [], l.id) }))}
+            elegido={lugar?.id}
+            titulo="Lugar"
+            href={(l) => url({ lugar: l })}
+          />
           <SelectorBloques
             supabase={supabase}
             servicioId={servicio?.id}
+            lugarId={lugar?.id}
             duracion={otra ? duracionOtra : undefined}
             horaLibre={horaLibre}
             formId={FORM}
             fecha={fecha}
-            diasConHorario={(horarios ?? []).map((h) => h.dia_semana)}
+            diasConHorario={horariosLugar.map((h) => h.dia_semana)}
             rutaBase={url({ fecha: undefined })}
             accion={agendarDesdePanel}
             ocultos={{ paciente: esNueva ? "nueva" : elegida!.id, servicio: otra ? "otra" : servicio!.id, ...(otra ? { duracion: String(duracionOtra) } : {}), fecha }}
@@ -232,6 +249,7 @@ export default async function NuevaCita({ searchParams }: PageProps<"/panel/cita
             ejemploMotivo={modulo.ejemplos.motivo}
             extra={esNueva ? camposNueva : undefined}
           />
+          </div>
         )}
       </Paso>
     </div>

@@ -10,6 +10,7 @@ import { leerCampos, moduloDe } from "@/lib/especialidades";
 import { formatoPrecio } from "@/lib/fechas";
 import { esMedio, leerMonto, type MedioPago } from "@/lib/ingresos";
 import { validarSemana } from "@/lib/semana";
+import { esUuid, MAX_LUGARES, validarLugar } from "@/lib/lugares";
 
 const txt = (f: FormData, k: string) => String(f.get(k) ?? "").trim() || null;
 const num = (f: FormData, k: string) => {
@@ -36,8 +37,6 @@ export async function guardarPerfil(formData: FormData) {
       titulo: txt(formData, "titulo")?.slice(0, 120) ?? null,
       registro_sis: txt(formData, "registro_sis")?.slice(0, 30) ?? null,
       bio: txt(formData, "bio")?.slice(0, 2000) ?? null,
-      direccion: txt(formData, "direccion")?.slice(0, 200) ?? null,
-      comuna: txt(formData, "comuna")?.slice(0, 80) ?? null,
       telefono_consulta: txt(formData, "telefono_consulta")?.slice(0, 30) ?? null,
       horas_min_cambio: Math.min(72, Math.max(0, num(formData, "horas_min_cambio") ?? 2)),
       recibe_bono_fonasa: formData.get("recibe_bono_fonasa") === "on",
@@ -89,7 +88,8 @@ export async function alternarServicio(formData: FormData) {
  */
 export async function guardarSemana(franjas: unknown): Promise<{ ok: string } | { error: string }> {
   const { id, supabase } = await requerirProfesional();
-  const v = validarSemana(franjas);
+  const { data: lugares } = await supabase.from("lugares").select("id").eq("profesional_id", id).eq("activo", true);
+  const v = validarSemana(franjas, lugares ? lugares.map((l) => l.id) : undefined);
   if ("error" in v) return v;
   const { error } = await supabase.rpc("guardar_semana", { p_franjas: v.filas });
   if (error?.code === "PGRST202") {
@@ -108,6 +108,40 @@ export async function guardarSemana(franjas: unknown): Promise<{ ok: string } | 
   revalidatePath("/panel/horarios");
   revalidatePath("/panel");
   return { ok: v.filas.length ? "Horarios guardados. Las citas ya reservadas se mantienen." : "Guardado. Por ahora no tienes horarios de atención." };
+}
+
+// Lugares de atención (CU-16) -------------------------------------------------------
+/** Crea o edita un lugar de atención. La base valida de nuevo largo, dueña y nombre único. */
+export async function guardarLugar(formData: FormData) {
+  const { id, supabase } = await requerirProfesional();
+  const lugarId = txt(formData, "lugar");
+  if (lugarId && !esUuid(lugarId)) return fallo("Lugar no válido.");
+  const { data: actuales } = await supabase.from("lugares").select("id, nombre").eq("profesional_id", id).eq("activo", true);
+  const v = validarLugar(
+    { nombre: formData.get("nombre"), direccion: formData.get("direccion"), comuna: formData.get("comuna"), indicaciones: formData.get("indicaciones") },
+    actuales ?? [],
+    lugarId ?? undefined,
+  );
+  if (!v.ok) return fallo(v.error, v.campo);
+  if (!lugarId && (actuales?.length ?? 0) >= MAX_LUGARES) return fallo(`Puedes tener hasta ${MAX_LUGARES} lugares de atención.`);
+  const { error } = lugarId
+    ? await supabase.from("lugares").update(v.datos).eq("id", lugarId).eq("profesional_id", id)
+    : await supabase.from("lugares").insert({ ...v.datos, profesional_id: id });
+  if (error) return fallo(error.code === "23505" ? "Ya tienes un lugar con ese nombre." : mensajeError(error), error.code === "23505" ? "nombre" : undefined);
+  revalidatePath("/panel", "layout");
+  volver("/panel/horarios", "ok", lugarId ? "Lugar guardado." : `Lugar agregado. Ahora elígelo y arrastra sobre la semana para marcar cuándo atiendes ahí.`);
+}
+
+/** Archiva un lugar (o lo vuelve a activar). Nunca se borra: las citas pasadas guardan su dirección. */
+export async function archivarLugar(formData: FormData) {
+  const { id, supabase } = await requerirProfesional();
+  const lugarId = String(formData.get("lugar") ?? "");
+  const activo = formData.get("activo") === "true";
+  if (!esUuid(lugarId)) volver("/panel/horarios", "error", "Lugar no válido.");
+  const { error } = await supabase.from("lugares").update({ activo }).eq("id", lugarId).eq("profesional_id", id);
+  if (error) volver("/panel/horarios", "error", error.code === "23505" ? "Ya tienes otro lugar activo con ese nombre. Cámbiale el nombre antes de reactivarlo." : mensajeError(error));
+  revalidatePath("/panel", "layout");
+  volver("/panel/horarios", "ok", activo ? "Lugar reactivado." : "Lugar archivado. Ya no aparece al reservar.");
 }
 
 export async function agregarBloqueo(formData: FormData) {

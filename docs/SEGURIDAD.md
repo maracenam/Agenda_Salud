@@ -64,3 +64,10 @@ Contra la base sin la migración de endurecimiento, 8 de los ataques del pentest
 - Aplicar las tres migraciones nuevas (`20261128000000`, `...0100`, `...0200`) en Supabase. Mientras no se apliquen, **H-01 sigue abierto en producción**.
 - Subir el largo mínimo de contraseña a 10 y activar la protección de contraseñas filtradas en Supabase Auth.
 - Correr el asesor de seguridad de Supabase después de migrar.
+
+## CU-16 Lugares de atención (4-dic-2026)
+
+- `lugares`: lectura pública solo de lugares activos de profesionales publicadas; la paciente ve además el lugar de sus propias citas. Escritura solo de la dueña, por columnas (el color, la dueña y la fecha los fija la base). Sin `DELETE`: se archiva.
+- Una franja o cita solo puede apuntar a un lugar de la misma profesional (FK compuesta `(lugar_id, profesional_id)`), aunque la escritura llegue directo por la API.
+- No se archiva un lugar con franjas, con citas próximas ni el último activo.
+- Funciones internas (`lugar_principal` y los triggers) sin `EXECUTE` para `anon` ni `authenticated`. Pentest: IDOR sobre lugares ajenos, franjas y citas en lugares ajenos, y lugares archivados.

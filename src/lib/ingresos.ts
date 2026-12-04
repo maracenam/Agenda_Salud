@@ -123,6 +123,8 @@ export type FilaExport = {
   monto: number;
   boleta: boolean;
   boleta_numero: string | null;
+  /** CU-16: lugar de atención de la cita. */
+  lugar?: string | null;
 };
 
 /** Celda CSV segura: comillas escapadas y sin fórmulas (evita inyección de fórmulas en Excel). */
@@ -138,9 +140,9 @@ export function celda(v: string | number | null | undefined): string {
  * CSV con punto y coma y BOM UTF-8: Excel en español (Chile) lo abre con columnas y tildes bien.
  */
 export function csvIngresos(filas: FilaExport[]): string {
-  const cabecera = ["Fecha", "Hora", "Paciente", "RUT", "Prestación", "Previsión", "Medio de pago", "Folio bono", "Monto", "Boleta emitida", "N° boleta"];
+  const cabecera = ["Fecha", "Hora", "Paciente", "RUT", "Prestación", "Previsión", "Medio de pago", "Folio bono", "Monto", "Boleta emitida", "N° boleta", "Lugar"];
   const lineas = filas.map((f) =>
-    [f.fecha, f.hora, f.paciente, f.rut, f.prestacion, f.prevision, f.medio, f.folio_bono, f.monto, f.boleta ? "Sí" : "No", f.boleta_numero].map(celda).join(";"),
+    [f.fecha, f.hora, f.paciente, f.rut, f.prestacion, f.prevision, f.medio, f.folio_bono, f.monto, f.boleta ? "Sí" : "No", f.boleta_numero, f.lugar ?? null].map(celda).join(";"),
   );
   return "﻿" + [cabecera.map(celda).join(";"), ...lineas].join("\r\n") + "\r\n";
 }

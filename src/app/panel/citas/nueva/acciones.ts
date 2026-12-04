@@ -21,6 +21,9 @@ export async function agendarDesdePanel(formData: FormData) {
   const elegido = campo("inicio");
   const horaLibre = elegido === "otra";
   const motivo = campo("motivo") || null;
+  // CU-16: lugar elegido (si atiende en varios). La base revisa que sea suyo y esté activo.
+  const lugar = campo("lugar");
+  if (lugar && !UUID.test(lugar)) return fallo("Elige uno de tus lugares de atención.");
 
   // Prestación de la lista o escrita en el momento (nombre, duración y precio propios).
   let prestacion: string | PrestacionPersonalizada = servicio;
@@ -64,6 +67,7 @@ export async function agendarDesdePanel(formData: FormData) {
     inicio,
     horaLibre,
     motivo,
+    lugar: lugar || null,
   });
   if (!r.ok) return fallo(r.error, r.campo ?? (horaLibre && /choca|hora/i.test(r.error) ? "hora_libre" : undefined));
 

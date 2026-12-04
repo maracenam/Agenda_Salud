@@ -57,6 +57,9 @@ export async function profesionalLista(especialidad: string, nombre = `Pro ${esp
   if (h.error) throw h.error;
   const u = await p.c.from("profesionales").update({ publicado: true, comuna: "Ñuñoa" }).eq("id", p.id);
   if (u.error) throw u.error;
+  // CU-16: la comuna vive en su lugar de atención (el buscador la lee de ahí).
+  const lg = await p.c.from("lugares").update({ comuna: "Ñuñoa" }).eq("profesional_id", p.id);
+  if (lg.error) throw lg.error;
   return { ...p, servicio: s.data.id as string };
 }
 

@@ -10,7 +10,7 @@ const s = process.env.E2E_SUFIJO ?? "local";
 const pro = { nombre: `Nina Nutri ${s}`, email: `nina-${s}@prueba.test` };
 const kine = { nombre: `Kevin Kine ${s}`, email: `kevin-${s}@prueba.test` };
 const pac = { nombre: `Paula Paciente ${s}`, email: `paula-${s}@prueba.test` };
-const CLAVE = "clave-segura-123";
+const CLAVE = "Clave-Segura-2026!";
 
 function proximoLunes() {
   const hoy = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(new Date()) + "T12:00:00Z");
@@ -50,8 +50,12 @@ async function configurarYPublicar(page: Page) {
   await page.getByRole("button", { name: "Copiar", exact: true }).click();
   await page.getByRole("button", { name: "Guardar horarios" }).click();
   await expect(page.getByText("Horarios guardados.")).toBeVisible();
+  // La comuna vive en el lugar de atención (CU-16)
+  await page.getByText("Editar", { exact: true }).first().click();
+  await page.getByLabel("Comuna").first().fill("Ñuñoa");
+  await page.getByRole("button", { name: "Guardar lugar" }).click();
+  await expect(page.getByText("Lugar guardado.")).toBeVisible();
   await page.goto("/panel/perfil");
-  await page.getByLabel("Comuna").fill("Ñuñoa");
   await page.getByText("Publicar mi página").click();
   await page.getByRole("button", { name: "Guardar perfil" }).click();
   await expect(page.getByText("Tu página está publicada")).toBeVisible();
