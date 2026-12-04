@@ -6,7 +6,9 @@ import { mensajeError } from "@/lib/errores";
 import { rutaSegura, volver, fallo } from "@/lib/redir";
 import { requerirProfesional } from "@/lib/sesion";
 import { inicioDiaChile } from "@/lib/fechas";
-import { leerCampos, moduloDe } from "@/lib/especialidades";
+import { datosDelModulo, leerCampos } from "@/lib/especialidades";
+import { plantillaEnUso } from "@/lib/plantilla-activa";
+import { admitirPrevios, fusionarDatos, visible, type Oculto } from "@/lib/plantillas";
 import { formatoPrecio } from "@/lib/fechas";
 import { esMedio, leerMonto, type MedioPago } from "@/lib/ingresos";
 import { validarSemana } from "@/lib/semana";
@@ -262,21 +264,15 @@ export async function marcarBoletas(formData: FormData) {
 // Fichas y atenciones (CU-07, CU-08) ---------------------------------------------
 const UUID =/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-async function moduloProfesional(supabase: Awaited<ReturnType<typeof requerirProfesional>>["supabase"], id: string) {
-  const { data } = await supabase.from("profesionales").select("especialidad:especialidades(slug)").eq("id", id).single();
-  return moduloDe((data?.especialidad as unknown as { slug: string } | null)?.slug);
-}
-
 export async function guardarFicha(formData: FormData) {
   const { id, supabase } = await requerirProfesional();
   const paciente = String(formData.get("paciente") ?? "");
   if (!UUID.test(paciente)) return fallo("Paciente no válido.");
   const ruta = `/panel/pacientes/${paciente}`;
-  const modulo = await moduloProfesional(supabase, id);
-  const leido = leerCampos(modulo.ficha, formData, "esp_");
-  if ("error" in leido) return fallo(leido.error);
+  const plantilla = await plantillaEnUso(supabase, id);
 
-  // Se conservan los datos de otros módulos (por ejemplo, si cambió de especialidad).
+  // Se conservan los datos de otros módulos (por ejemplo, si cambió de especialidad) y los
+  // de campos que la plantilla ya no muestra: quitar un campo nunca borra lo escrito.
   const { data: actual } = await supabase
     .from("fichas")
     .select("datos_especialidad")
@@ -284,14 +280,21 @@ export async function guardarFicha(formData: FormData) {
     .eq("paciente_id", paciente)
     .maybeSingle();
   const previos = (actual?.datos_especialidad ?? {}) as Record<string, unknown>;
+  const anteriores = datosDelModulo(previos, plantilla.slug);
+  const leido = leerCampos(admitirPrevios(plantilla.ficha, anteriores), formData, "esp_");
+  if ("error" in leido) return fallo(leido.error);
+  const delModulo = fusionarDatos(anteriores, plantilla.ficha, leido.datos);
+  // Los campos comunes ocultos en la plantilla no vienen en el formulario: no se tocan.
+  const comun = (clave: string, largo: number) =>
+    visible(plantilla, `ficha.${clave}` as Oculto) ? { [clave]: txt(formData, clave)?.slice(0, largo) ?? null } : {};
   const datos = {
-    antecedentes: txt(formData, "antecedentes")?.slice(0, 4000) ?? null,
+    ...comun("antecedentes", 4000),
     alergias: txt(formData, "alergias")?.slice(0, 1000) ?? null,
-    medicamentos: txt(formData, "medicamentos")?.slice(0, 1000) ?? null,
-    diagnostico: txt(formData, "diagnostico")?.slice(0, 4000) ?? null,
-    tratamiento: txt(formData, "tratamiento")?.slice(0, 4000) ?? null,
-    observaciones: txt(formData, "observaciones")?.slice(0, 4000) ?? null,
-    datos_especialidad: { ...previos, [modulo.slug]: leido.datos },
+    ...comun("medicamentos", 1000),
+    ...comun("diagnostico", 4000),
+    ...comun("tratamiento", 4000),
+    ...comun("observaciones", 4000),
+    datos_especialidad: { ...previos, [plantilla.slug]: delModulo },
   };
   const { error } = await supabase
     .from("fichas")
@@ -306,8 +309,8 @@ export async function registrarAtencion(formData: FormData) {
   const paciente = String(formData.get("paciente") ?? "");
   if (!UUID.test(paciente)) return fallo("Paciente no válido.");
   const ruta = `/panel/pacientes/${paciente}`;
-  const modulo = await moduloProfesional(supabase, id);
-  const leido = leerCampos(modulo.atencion, formData, "at_");
+  const plantilla = await plantillaEnUso(supabase, id);
+  const leido = leerCampos(plantilla.atencion, formData, "at_");
   if ("error" in leido) return fallo(leido.error);
 
   // La cita, si viene, debe ser de esta profesional y de esta paciente.
@@ -339,7 +342,7 @@ export async function registrarAtencion(formData: FormData) {
     diagnostico: txt(formData, "diagnostico")?.slice(0, 4000) ?? null,
     indicaciones: txt(formData, "indicaciones")?.slice(0, 4000) ?? null,
     notas: txt(formData, "notas")?.slice(0, 8000) ?? null,
-    datos_especialidad: Object.keys(leido.datos).length ? { [modulo.slug]: leido.datos } : {},
+    datos_especialidad: Object.keys(leido.datos).length ? { [plantilla.slug]: leido.datos } : {},
   });
   if (error) return fallo(mensajeError(error));
   if (citaId) await supabase.rpc("marcar_cita", { p_cita: citaId, p_estado: "completada" });
