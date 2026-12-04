@@ -62,4 +62,18 @@ describe.skipIf(!disponible)("Sistema: cobro de atenciones y Mis ingresos", () =
     const { data } = await admin().from("auditoria").select("accion").eq("tabla", "pagos").eq("actor", mat.id);
     expect(data!.length).toBeGreaterThanOrEqual(2);
   });
+
+  it("CU-16: el régimen se guarda privado y se aplica a los cobros sin boleta", async () => {
+    const g = await mat.c.from("datos_tributarios").upsert({ profesional_id: mat.id, regimen: "exento" }, { onConflict: "profesional_id" });
+    expect(g.error).toBeNull();
+    expect((await kine.c.from("datos_tributarios").select("regimen").eq("profesional_id", mat.id)).data).toEqual([]);
+    expect((await ana.c.from("datos_tributarios").select("regimen")).data).toEqual([]);
+    const ajeno = await kine.c.from("datos_tributarios").upsert({ profesional_id: mat.id, regimen: "afecto" }, { onConflict: "profesional_id" });
+    expect(ajeno.error).not.toBeNull();
+    // El cobro de esta prueba ya tiene boleta: reaplicar no lo toca
+    const r = await mat.c.rpc("reaplicar_regimen", { p_desde: new Date(Date.now() - 86400e3).toISOString() });
+    expect(r.error).toBeNull();
+    const { data } = await mat.c.from("pagos").select("regimen, afecto_iva").eq("cita_id", cita).single();
+    expect(data).toEqual({ regimen: "honorarios", afecto_iva: false });
+  });
 });

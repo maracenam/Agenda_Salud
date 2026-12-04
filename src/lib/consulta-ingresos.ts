@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { inicioDiaChile } from "@/lib/fechas";
-import { rangoMes, type MedioPago, type Prevision } from "@/lib/ingresos";
+import { esRegimen, rangoMes, type MedioPago, type Prevision, type Regimen } from "@/lib/ingresos";
 
 export type CobroMes = {
   id: string;
@@ -11,6 +11,8 @@ export type CobroMes = {
   folio_bono: string | null;
   boleta_emitida: boolean;
   boleta_numero: string | null;
+  regimen: Regimen;
+  afecto_iva: boolean;
   paciente: { nombre: string; rut: string | null; prevision: Prevision | null; isapre: string | null } | null;
   cita: { servicio: { nombre: string } | null } | null;
 };
@@ -20,10 +22,16 @@ export async function cobrosDelMes(supabase: SupabaseClient, profesionalId: stri
   const r = rangoMes(mes);
   const { data, error } = await supabase
     .from("pagos")
-    .select("id, fecha, medio, monto, folio_bono, boleta_emitida, boleta_numero, paciente:perfiles(nombre, rut, prevision, isapre), cita:citas(servicio:servicios(nombre))")
+    .select("id, fecha, medio, monto, folio_bono, boleta_emitida, boleta_numero, regimen, afecto_iva, paciente:perfiles(nombre, rut, prevision, isapre), cita:citas(servicio:servicios(nombre))")
     .eq("profesional_id", profesionalId)
     .gte("fecha", inicioDiaChile(r.desde).toISOString())
     .lt("fecha", inicioDiaChile(r.hasta).toISOString())
     .order("fecha");
   return { cobros: (data ?? []) as unknown as CobroMes[], error, anio: r.anio };
+}
+
+/** Régimen tributario de la profesional (CU-16). Si nunca lo eligió, honorarios. */
+export async function regimenDe(supabase: SupabaseClient, profesionalId: string): Promise<{ regimen: Regimen; elegido: boolean }> {
+  const { data } = await supabase.from("datos_tributarios").select("regimen").eq("profesional_id", profesionalId).maybeSingle();
+  return esRegimen(data?.regimen) ? { regimen: data.regimen, elegido: true } : { regimen: "honorarios", elegido: false };
 }

@@ -108,3 +108,32 @@ test("Mis ingresos: total, retención, boleta y exportar", async ({ page }, info
   await expect(page.getByText("1 atención quedó con boleta emitida.")).toBeVisible();
   await expect(page.getByText("Emitida N° 51")).toBeVisible();
 });
+
+test("CU-16: elegir empresa exenta y aplicarlo a lo que falta boletear", async ({ page }, info) => {
+  test.skip(info.project.name !== "escritorio", "una sola vez");
+  await entrar(page);
+  await page.goto("/panel/perfil");
+  await page.getByLabel(/Empresa exenta de IVA/).check();
+  await page.getByLabel(/Aplicar también a los cobros de este mes/).check();
+  await page.getByRole("button", { name: "Guardar perfil" }).click();
+  await expect(page.getByText("Perfil guardado.")).toBeVisible();
+  await axe(page, "/panel/perfil");
+
+  // La prestación ahora ofrece elegir su IVA
+  await page.goto("/panel/servicios");
+  await page.getByText("Editar").first().click();
+  await expect(page.getByLabel("IVA de esta prestación").first()).toHaveValue("");
+
+  await page.goto("/panel/ingresos");
+  const resumen = page.getByRole("region", { name: "Resumen del mes" });
+  // Ana ya tenía boleta: sigue con honorarios (retención de $3.813 sobre $25.000). Bea pasa a exenta.
+  await expect(resumen).toContainText("Retención estimada (15,25%)");
+  await expect(resumen).toContainText("Solo sobre los honorarios");
+  await expect(resumen).toContainText("$50.000");
+  await expect(resumen).toContainText("$3.813");
+  await expect(resumen).toContainText("$46.187");
+  await expect(page.getByRole("heading", { name: "Por tipo de cobro" })).toBeVisible();
+  await expect(page.getByText("Empresa exenta de IVA ·", { exact: false })).toBeVisible();
+  await axe(page, "/panel/ingresos");
+  if (process.env.CAPTURAS) await page.screenshot({ path: `test-results/capturas/${info.project.name}_ingresos_regimen.png`, fullPage: true });
+});

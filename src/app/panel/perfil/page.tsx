@@ -4,6 +4,8 @@ import { Ubicacion } from "@/components/marca";
 import { requerirProfesional } from "@/lib/sesion";
 import { cargarEspecialidades } from "@/lib/consultas";
 import { moduloDe } from "@/lib/especialidades";
+import { regimenDe } from "@/lib/consulta-ingresos";
+import { REGIMENES } from "@/lib/ingresos";
 import { guardarPerfil } from "../acciones";
 import { Formulario } from "@/components/formulario";
 
@@ -12,9 +14,10 @@ export const metadata = { title: "Mi perfil profesional" };
 export default async function PerfilPro({ searchParams }: PageProps<"/panel/perfil">) {
   const sp = await searchParams;
   const { id, supabase, perfil } = await requerirProfesional();
-  const [{ data: pro }, especialidades] = await Promise.all([
+  const [{ data: pro }, especialidades, trib] = await Promise.all([
     supabase.from("profesionales").select("*").eq("id", id).single(),
     cargarEspecialidades(),
+    regimenDe(supabase, id),
   ]);
   const esp = especialidades.find((e) => e.id === pro?.especialidad_id);
   const modulo = moduloDe(esp?.slug);
@@ -114,6 +117,28 @@ export default async function PerfilPro({ searchParams }: PageProps<"/panel/perf
                   <span className="font-semibold">Bono Isapre</span>
                 </label>
               </div>
+            </fieldset>
+            <fieldset className="border-t border-slate-200 pt-5" id="regimen">
+              <legend className="float-left mb-1 w-full font-bold text-marca-800">Cómo boleteas</legend>
+              <p className="clear-both mb-3 max-w-[62ch] text-[15px] text-slate-600">
+                Con esto calculamos en Mis ingresos cuánto es impuesto y cuánto te queda. Si no sabes cuál es el tuyo, pregúntale a tu contador.
+              </p>
+              <div className="grid gap-2">
+                {REGIMENES.map((r) => (
+                  <label key={r.valor} className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-300 p-3.5 has-checked:border-acento has-checked:bg-acento-claro">
+                    <input type="radio" name="regimen" value={r.valor} defaultChecked={trib.regimen === r.valor} className="mt-0.5 size-5 shrink-0 accent-acento" />
+                    <span>
+                      <span className="block font-semibold">{r.t}</span>
+                      <span className="text-[15px] text-slate-600">{r.detalle}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <label className="mt-3 flex cursor-pointer items-start gap-3 text-[15px]">
+                <input type="checkbox" name="reaplicar" className="mt-0.5 size-5 shrink-0 accent-acento" />
+                <span>Aplicar también a los cobros de este mes que aún no tienen boleta. <span className="text-slate-600">Los meses anteriores no cambian.</span></span>
+              </label>
+              <p className="mt-3 text-sm text-slate-600">Con empresa puedes marcar en <Link className="enlace" href="/panel/servicios">Prestaciones</Link> cuáles llevan IVA y cuáles no.</p>
             </fieldset>
           </div>
           <div className="rounded-b-xl border-t border-slate-200 bg-slate-50 px-5 py-4 sm:px-6">

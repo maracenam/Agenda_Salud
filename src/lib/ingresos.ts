@@ -90,8 +90,74 @@ export function mesVecino(mes: string, paso: number) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-export type Cobro = { id: string; medio: MedioPago; monto: number; boleta_emitida: boolean };
+// Régimen tributario (CU-16) ------------------------------------------------------
+export type Regimen = "honorarios" | "exento" | "afecto";
+export type TratamientoIva = "exento" | "afecto";
 
+export const REGIMENES: { valor: Regimen; t: string; corto: string; detalle: string }[] = [
+  {
+    valor: "honorarios",
+    t: "Boleta de honorarios",
+    corto: "Honorarios",
+    detalle: "Persona natural. No lleva IVA; se retiene un porcentaje que se abona a tu renta de abril.",
+  },
+  {
+    valor: "exento",
+    t: "Empresa exenta de IVA",
+    corto: "Exento",
+    detalle: "Sociedad o empresa con prestaciones de salud ambulatorias exentas. Boleta o factura exenta.",
+  },
+  {
+    valor: "afecto",
+    t: "Empresa afecta a IVA",
+    corto: "Con IVA",
+    detalle: "Cobras IVA (19%). Tus precios se entienden con IVA incluido.",
+  },
+];
+
+export const esRegimen = (v: unknown): v is Regimen => REGIMENES.some((r) => r.valor === v);
+export const esTratamientoIva = (v: unknown): v is TratamientoIva => v === "exento" || v === "afecto";
+export const nombreRegimen = (r: string | null | undefined) => REGIMENES.find((x) => x.valor === r)?.t ?? "Boleta de honorarios";
+
+/** Tasa del IVA en %, art. 14 del DL 825. */
+export const TASA_IVA = 19;
+
+/**
+ * Si un cobro lleva IVA. Con honorarios nunca; con empresa manda la prestación y, si no dice nada,
+ * el perfil. Es la misma regla que aplica la base de datos al guardar el cobro.
+ */
+export function llevaIva(regimen: Regimen, prestacion?: TratamientoIva | null): boolean {
+  if (regimen === "honorarios") return false;
+  return (prestacion ?? regimen) === "afecto";
+}
+
+/** IVA contenido en un monto con IVA incluido: neto = bruto / 1,19 redondeado al peso. */
+export function separarIva(bruto: number) {
+  const neto = Math.round((bruto * 100) / (100 + TASA_IVA));
+  return { neto, iva: bruto - neto };
+}
+
+export type Desglose = { bruto: number; iva: number; retencion: number; liquido: number };
+
+/** Bruto, impuesto y lo que queda para un cobro (o un total) en un régimen. */
+export function desglosar(bruto: number, regimen: Regimen, afectoIva: boolean, anio: number): Desglose {
+  if (regimen === "honorarios") {
+    const { retencion, liquido } = estimarRetencion(bruto, anio);
+    return { bruto, iva: 0, retencion, liquido };
+  }
+  if (afectoIva) {
+    const { neto, iva } = separarIva(bruto);
+    return { bruto, iva, retencion: 0, liquido: neto };
+  }
+  return { bruto, iva: 0, retencion: 0, liquido: bruto };
+}
+
+export type Cobro = { id: string; medio: MedioPago; monto: number; boleta_emitida: boolean; regimen?: Regimen; afecto_iva?: boolean };
+
+/**
+ * Resumen del mes. Cada cobro se calcula con el régimen que tenía al cobrarse. La retención se
+ * calcula sobre la suma de honorarios y el IVA sobre la suma afecta, para redondear una sola vez.
+ */
 export function resumenIngresos(cobros: Cobro[], anio: number) {
   const total = cobros.reduce((s, c) => s + c.monto, 0);
   const porMedio = MEDIOS.map((m) => {
@@ -100,13 +166,32 @@ export function resumenIngresos(cobros: Cobro[], anio: number) {
   }).filter((m) => m.cantidad > 0);
   const sinBoleta = cobros.filter((c) => !c.boleta_emitida && c.monto > 0);
   const montoSinBoleta = sinBoleta.reduce((s, c) => s + c.monto, 0);
+
+  const tipo = (c: Cobro) => (c.regimen ?? "honorarios") === "honorarios" ? "honorarios" : c.afecto_iva ? "afecto" : "exento";
+  const suma = (t: string) => cobros.filter((c) => tipo(c) === t).reduce((s, c) => s + c.monto, 0);
+  const honorarios = suma("honorarios");
+  const afecto = suma("afecto");
+  const exento = suma("exento");
+  const ret = estimarRetencion(honorarios, anio);
+  const { iva } = separarIva(afecto);
+  const porTipo = [
+    { tipo: "honorarios" as const, t: "Con boleta de honorarios", monto: honorarios },
+    { tipo: "exento" as const, t: "Exento de IVA", monto: exento },
+    { tipo: "afecto" as const, t: "Con IVA incluido", monto: afecto },
+  ].filter((x) => x.monto > 0);
+
   return {
     total,
     cantidad: cobros.length,
     porMedio,
     sinBoleta: sinBoleta.length,
     montoSinBoleta,
-    ...estimarRetencion(total, anio),
+    porTipo,
+    tasa: ret.tasa,
+    retencion: ret.retencion,
+    iva,
+    impuestos: ret.retencion + iva,
+    liquido: total - ret.retencion - iva,
   };
 }
 
@@ -123,6 +208,10 @@ export type FilaExport = {
   monto: number;
   boleta: boolean;
   boleta_numero: string | null;
+  regimen?: string;
+  iva?: number;
+  retencion?: number;
+  liquido?: number;
 };
 
 /** Celda CSV segura: comillas escapadas y sin fórmulas (evita inyección de fórmulas en Excel). */
@@ -138,9 +227,9 @@ export function celda(v: string | number | null | undefined): string {
  * CSV con punto y coma y BOM UTF-8: Excel en español (Chile) lo abre con columnas y tildes bien.
  */
 export function csvIngresos(filas: FilaExport[]): string {
-  const cabecera = ["Fecha", "Hora", "Paciente", "RUT", "Prestación", "Previsión", "Medio de pago", "Folio bono", "Monto", "Boleta emitida", "N° boleta"];
+  const cabecera = ["Fecha", "Hora", "Paciente", "RUT", "Prestación", "Previsión", "Medio de pago", "Folio bono", "Monto", "Boleta emitida", "N° boleta", "Régimen", "IVA", "Retención estimada", "Líquido"];
   const lineas = filas.map((f) =>
-    [f.fecha, f.hora, f.paciente, f.rut, f.prestacion, f.prevision, f.medio, f.folio_bono, f.monto, f.boleta ? "Sí" : "No", f.boleta_numero].map(celda).join(";"),
+    [f.fecha, f.hora, f.paciente, f.rut, f.prestacion, f.prevision, f.medio, f.folio_bono, f.monto, f.boleta ? "Sí" : "No", f.boleta_numero, f.regimen ?? null, f.iva ?? null, f.retencion ?? null, f.liquido ?? null].map(celda).join(";"),
   );
   return "﻿" + [cabecera.map(celda).join(";"), ...lineas].join("\r\n") + "\r\n";
 }
