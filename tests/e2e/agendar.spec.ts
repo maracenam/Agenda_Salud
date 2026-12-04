@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
  * después, desde la ficha, a la misma paciente otra vez. Corre en escritorio y en celular.
  */
 const s = process.env.E2E_SUFIJO ?? "local";
-const CLAVE = "clave-segura-123";
+const CLAVE = "Clave-Segura-123";
 
 function proximoLunes() {
   const hoy = new Date(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(new Date()) + "T12:00:00Z");
