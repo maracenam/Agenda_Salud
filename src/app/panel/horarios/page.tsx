@@ -1,6 +1,8 @@
 import { Aviso } from "@/components/aviso";
 import { formatoFechaCorta, hoyChile } from "@/lib/fechas";
-import { desdeFilas } from "@/lib/semana";
+import { aMinutos, desdeFilas } from "@/lib/semana";
+import type { Lugar } from "@/lib/lugares";
+import { LugaresAtencion } from "./lugares-atencion";
 import { requerirProfesional } from "@/lib/sesion";
 import { agregarBloqueo, eliminarBloqueo } from "../acciones";
 import { EditorSemana } from "./editor-semana";
@@ -10,22 +12,38 @@ export const metadata = { title: "Horarios" };
 export default async function Horarios({ searchParams }: PageProps<"/panel/horarios">) {
   const sp = await searchParams;
   const { id, supabase } = await requerirProfesional();
-  const [{ data: horarios }, { data: bloqueos }] = await Promise.all([
+  const [{ data: horarios }, { data: bloqueos }, { data: lugaresBD }] = await Promise.all([
     supabase.from("horarios").select("*").eq("profesional_id", id).order("hora_inicio"),
     supabase.from("bloqueos").select("*").eq("profesional_id", id).gte("fin", new Date().toISOString()).order("inicio"),
+    supabase.from("lugares").select("id, nombre, direccion, comuna, indicaciones, color, activo").eq("profesional_id", id).order("creado_en").order("id"),
   ]);
+  const lugares = (lugaresBD ?? []) as (Lugar & { activo: boolean })[];
+  const vigentes = lugares.filter((l) => l.activo);
+  // Uso de cada lugar en la semana guardada: días y horas.
+  const uso = new Map<string, { minutos: number; dias: number[] }>();
+  for (const h of horarios ?? []) {
+    const u = uso.get(h.lugar_id) ?? { minutos: 0, dias: [] };
+    u.minutos += (aMinutos(h.hora_fin) ?? 0) - (aMinutos(h.hora_inicio) ?? 0);
+    if (!u.dias.includes(h.dia_semana)) u.dias.push(h.dia_semana);
+    uso.set(h.lugar_id, u);
+  }
 
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="titulo">Horarios de atención</h1>
+        <h1 className="titulo">Horarios y lugares</h1>
         <p className="mt-1 max-w-[62ch] text-[15px] text-slate-600">
-          Arrastra sobre la semana para marcar cuándo atiendes. Un día puede tener varias franjas, por ejemplo mañana y tarde.
+          Arrastra sobre la semana para marcar cuándo atiendes. Un día puede tener varias franjas, por ejemplo mañana y tarde{vigentes.length > 1 ? ", y cada franja va en uno de tus lugares" : ""}.
         </p>
       </div>
       <Aviso error={sp.error} ok={sp.ok} />
 
-      <EditorSemana iniciales={desdeFilas(horarios ?? [])} />
+      <LugaresAtencion lugares={lugares} uso={uso} />
+
+      <EditorSemana
+        iniciales={desdeFilas(horarios ?? [])}
+        lugares={vigentes.map((l) => ({ id: l.id, nombre: l.nombre, color: l.color }))}
+      />
 
       <section>
         <h2 className="subtitulo">Vacaciones y días bloqueados</h2>

@@ -50,8 +50,12 @@ async function configurarYPublicar(page: Page) {
   await page.getByRole("button", { name: "Copiar", exact: true }).click();
   await page.getByRole("button", { name: "Guardar horarios" }).click();
   await expect(page.getByText("Horarios guardados.")).toBeVisible();
+  // La comuna vive en el lugar de atención (CU-16)
+  await page.getByText("Editar", { exact: true }).first().click();
+  await page.getByLabel("Comuna").first().fill("Ñuñoa");
+  await page.getByRole("button", { name: "Guardar lugar" }).click();
+  await expect(page.getByText("Lugar guardado.")).toBeVisible();
   await page.goto("/panel/perfil");
-  await page.getByLabel("Comuna").fill("Ñuñoa");
   await page.getByText("Publicar mi página").click();
   await page.getByRole("button", { name: "Guardar perfil" }).click();
   await expect(page.getByText("Tu página está publicada")).toBeVisible();

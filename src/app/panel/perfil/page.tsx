@@ -75,13 +75,12 @@ export default async function PerfilPro({ searchParams }: PageProps<"/panel/perf
             <fieldset className="border-t border-slate-200 pt-5">
               <legend className="float-left mb-3 w-full font-bold text-marca-800">Dónde atiendes</legend>
               <div className="clear-both grid gap-4 sm:grid-cols-[2fr_1fr]">
-              <div>
-                <label className="etiqueta" htmlFor="direccion">Dirección de la consulta</label>
-                <input className="campo" id="direccion" name="direccion" defaultValue={pro?.direccion ?? ""} placeholder="Av. Providencia 1234, of. 56" />
-              </div>
-              <div>
-                <label className="etiqueta" htmlFor="comuna">Comuna</label>
-                <input className="campo" id="comuna" name="comuna" maxLength={80} defaultValue={pro?.comuna ?? ""} placeholder="Providencia" />
+              <div className="rounded-lg bg-slate-50 px-4 py-3 text-[15px] sm:col-span-2">
+                <p className="text-slate-700">
+                  {pro?.direccion || pro?.comuna ? [pro?.direccion, pro?.comuna].filter(Boolean).join(", ") : "Aún no indicas la dirección."}
+                </p>
+                <Link href="/panel/horarios" className="enlace text-[15px]">Editar tus lugares de atención</Link>
+                <span className="text-sm text-slate-600"> · Si atiendes en más de un lugar, agrégalos ahí con sus horarios.</span>
               </div>
               <div>
                 <label className="etiqueta" htmlFor="telefono_consulta">Teléfono de la consulta <span className="font-normal text-slate-500">(opcional)</span></label>

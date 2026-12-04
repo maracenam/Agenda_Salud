@@ -106,7 +106,7 @@ describe("CU-17 exportar con desglose", () => {
       { fecha: "2026-12-03", hora: "10:00", paciente: "Ana", rut: null, prestacion: "Ecografía", prevision: "Particular", medio: "Tarjeta", folio_bono: null, monto: 119000, boleta: true, boleta_numero: "9", regimen: "Empresa, con IVA", iva: 19000, retencion: 0, liquido: 100000 },
     ]);
     const [cab, fila] = csv.replace("﻿", "").trim().split("\r\n");
-    expect(cab.endsWith("Régimen;IVA;Retención estimada;Líquido")).toBe(true);
-    expect(fila.endsWith("119000;Sí;9;Empresa, con IVA;19000;0;100000")).toBe(true);
+    expect(cab.endsWith("Régimen;IVA;Retención estimada;Líquido;Lugar")).toBe(true);
+    expect(fila.endsWith("119000;Sí;9;Empresa, con IVA;19000;0;100000;")).toBe(true);
   });
 });

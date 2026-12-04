@@ -3,8 +3,11 @@
  * Lógica pura que comparten el editor arrastrable (cliente) y la acción que guarda (servidor).
  */
 
-export type Franja = { id: string; dia: number; inicio: number; fin: number };
-export type FranjaGuardada = { dia_semana: number; hora_inicio: string; hora_fin: string };
+/** `lugar` es el id del lugar de atención de la franja (CU-16); sin él va al lugar principal. */
+export type Franja = { id: string; dia: number; inicio: number; fin: number; lugar?: string | null };
+export type FranjaGuardada = { dia_semana: number; hora_inicio: string; hora_fin: string; lugar_id?: string };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Orden de la semana en Chile: lunes primero, domingo al final. */
 export const ORDEN_SEMANA: readonly number[] = [1, 2, 3, 4, 5, 6, 0];
@@ -122,7 +125,7 @@ export function copiarDia(franjas: Franja[], desde: number, a: number[], nuevoId
   const modelo = delDia(franjas, desde);
   return [
     ...franjas.filter((f) => !destino.has(f.dia)),
-    ...[...destino].flatMap((dia) => modelo.map((m) => ({ id: nuevoId(), dia, inicio: m.inicio, fin: m.fin }))),
+    ...[...destino].flatMap((dia) => modelo.map((m) => ({ id: nuevoId(), dia, inicio: m.inicio, fin: m.fin, lugar: m.lugar }))),
   ];
 }
 
@@ -134,7 +137,7 @@ export function repetir(franjas: Franja[], id: string, dias: number[], nuevoId: 
   let res = franjas;
   for (const dia of dias) {
     if (dia === f.dia) continue;
-    const copia = { id: nuevoId(), dia, inicio: f.inicio, fin: f.fin };
+    const copia = { id: nuevoId(), dia, inicio: f.inicio, fin: f.fin, lugar: f.lugar };
     if (cabe(res, copia)) res = [...res, copia];
     else saltados.push(dia);
   }
@@ -143,6 +146,13 @@ export function repetir(franjas: Franja[], id: string, dias: number[], nuevoId: 
 
 export const minutosSemana = (franjas: Franja[]) => franjas.reduce((t, f) => t + (f.fin - f.inicio), 0);
 
+/** Minutos de la semana en cada lugar. */
+export function minutosPorLugar(franjas: Franja[]): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const f of franjas) if (f.lugar) m.set(f.lugar, (m.get(f.lugar) ?? 0) + f.fin - f.inicio);
+  return m;
+}
+
 /** Rango visible de la grilla: de 07 a 21 como mínimo, ampliado a horas enteras para mostrar todas las franjas. */
 export function rangoVisible(franjas: Franja[]): { desde: number; hasta: number } {
   const desde = Math.min(7 * 60, ...franjas.map((f) => Math.floor(f.inicio / 60) * 60));
@@ -150,16 +160,16 @@ export function rangoVisible(franjas: Franja[]): { desde: number; hasta: number 
   return { desde, hasta: Math.min(24 * 60, hasta) };
 }
 
-export function desdeFilas(filas: { id: string; dia_semana: number; hora_inicio: string; hora_fin: string }[]): Franja[] {
+export function desdeFilas(filas: { id: string; dia_semana: number; hora_inicio: string; hora_fin: string; lugar_id?: string | null }[]): Franja[] {
   return ordenar(
-    filas.map((h) => ({ id: h.id, dia: h.dia_semana, inicio: aMinutos(h.hora_inicio) ?? 0, fin: aMinutos(h.hora_fin) ?? 0 })),
+    filas.map((h) => ({ id: h.id, dia: h.dia_semana, inicio: aMinutos(h.hora_inicio) ?? 0, fin: aMinutos(h.hora_fin) ?? 0, ...(h.lugar_id ? { lugar: h.lugar_id } : {}) })),
   );
 }
 
 /** Firma estable de una semana, para saber si hay cambios sin guardar (no depende de ids ni del orden). */
-export const firma = (franjas: Pick<Franja, "dia" | "inicio" | "fin">[]) =>
+export const firma = (franjas: Pick<Franja, "dia" | "inicio" | "fin" | "lugar">[]) =>
   franjas
-    .map((f) => `${f.dia}-${f.inicio}-${f.fin}`)
+    .map((f) => `${f.dia}-${f.inicio}-${f.fin}-${f.lugar ?? ""}`)
     .sort()
     .join("|");
 
@@ -167,7 +177,7 @@ export const firma = (franjas: Pick<Franja, "dia" | "inicio" | "fin">[]) =>
  * Valida lo que llega del navegador antes de guardar. Nunca confiar en el editor: la entrada
  * puede venir armada a mano. Devuelve las filas listas para la base o un mensaje para la persona.
  */
-export function validarSemana(entrada: unknown): { filas: FranjaGuardada[] } | { error: string } {
+export function validarSemana(entrada: unknown, lugares?: string[]): { filas: FranjaGuardada[] } | { error: string } {
   if (!Array.isArray(entrada)) return { error: "No pudimos leer tus horarios. Recarga la página e inténtalo de nuevo." };
   if (entrada.length > MAX_FRANJAS) return { error: `Puedes tener hasta ${MAX_FRANJAS} franjas en la semana.` };
   const franjas: Franja[] = [];
@@ -181,13 +191,22 @@ export function validarSemana(entrada: unknown): { filas: FranjaGuardada[] } | {
       return { error: "Una franja tiene una hora no válida." };
     if (fin <= inicio) return { error: `La franja de ${aHora(inicio)} termina antes de empezar. Revisa la hora de término.` };
     if (fin - inicio < 5) return { error: "Una franja debe durar al menos 5 minutos." };
-    franjas.push({ id: String(i), dia, inicio, fin });
+    const lugar = o.lugar == null || o.lugar === "" ? null : o.lugar;
+    if (lugar !== null && (typeof lugar !== "string" || !UUID.test(lugar))) return { error: "Una franja tiene un lugar no válido." };
+    if (lugar !== null && lugares && !lugares.includes(lugar))
+      return { error: "Una franja está en un lugar que ya no existe. Recarga la página y vuelve a intentarlo." };
+    franjas.push({ id: String(i), dia, inicio, fin, lugar });
   }
   for (const f of franjas) {
     const otra = franjas.find((o) => o.id !== f.id && o.dia === f.dia && seCruzan(o, f));
     if (otra) return { error: "Hay dos franjas del mismo día que se cruzan. Muévelas para que no se toquen." };
   }
   return {
-    filas: ordenar(franjas).map((f) => ({ dia_semana: f.dia, hora_inicio: aHora(f.inicio), hora_fin: aHora(f.fin) })),
+    filas: ordenar(franjas).map((f) => ({
+      dia_semana: f.dia,
+      hora_inicio: aHora(f.inicio),
+      hora_fin: aHora(f.fin),
+      ...(f.lugar ? { lugar_id: f.lugar } : {}),
+    })),
   };
 }

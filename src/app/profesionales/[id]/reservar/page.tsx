@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { Aviso } from "@/components/aviso";
 import { SelectorBloques } from "@/components/selector-bloques";
 import { cargarProfesional } from "@/lib/consultas";
-import { esFechaValida, formatoPrecio, hoyChile } from "@/lib/fechas";
+import { diaSemana, esFechaValida, formatoPrecio, hoyChile, sumarDias } from "@/lib/fechas";
+import { ElegirLugar } from "@/components/elegir-lugar";
+import { diasDeLugar, direccionLugar, elegirLugar, lugaresConHorario, primerDiaConAtencion } from "@/lib/lugares";
 import { iniciales } from "@/lib/iniciales";
 import { obtenerSesion } from "@/lib/sesion";
 import { crearClienteServidor } from "@/lib/supabase/server";
@@ -20,9 +22,16 @@ export default async function Reservar({ params, searchParams }: PageProps<"/pro
   const pro = await cargarProfesional(id);
   const servicio = pro?.servicios.find((s) => s.id === sp.servicio && s.activo);
   if (!pro || !servicio) notFound();
-  const fecha = esFechaValida(sp.fecha as string) ? (sp.fecha as string) : hoyChile();
+  // CU-16: si atiende en varios lugares, la paciente elige dónde. Solo cuentan los que tienen horario.
+  const lugares = lugaresConHorario(pro.lugares, pro.horarios).map((l) => ({ ...l, dias: diasDeLugar(pro.horarios, l.id) }));
+  const varios = lugares.length > 1;
+  const lugar = elegirLugar(lugares, sp.lugar) ?? pro.lugares[0];
+  const dias = diasDeLugar(pro.horarios, varios ? lugar?.id : null);
+  const hoy = hoyChile();
+  const fecha = esFechaValida(sp.fecha as string) ? (sp.fecha as string) : primerDiaConAtencion(hoy, dias, diaSemana, sumarDias);
   const sesion = await obtenerSesion();
-  const rutaBase = `/profesionales/${id}/reservar?servicio=${servicio.id}`;
+  const rutaBase = `/profesionales/${id}/reservar?servicio=${servicio.id}${varios && lugar ? `&lugar=${lugar.id}` : ""}`;
+  const dondeTexto = lugar ? direccionLugar(lugar) : direccionLugar(pro);
 
   return (
     <div className="contenedor py-8 sm:py-10">
@@ -55,10 +64,14 @@ export default async function Reservar({ params, searchParams }: PageProps<"/pro
                 </div>
               )}
             </div>
-            {(pro.direccion || pro.comuna) && (
+            {(dondeTexto || (varios && lugar)) && (
               <div>
                 <dt className="text-sm font-semibold text-slate-600">Dónde</dt>
-                <dd>{[pro.direccion, pro.comuna].filter(Boolean).join(", ")}</dd>
+                <dd>
+                  {varios && lugar && <span className="block font-semibold">{lugar.nombre}</span>}
+                  {dondeTexto}
+                  {lugar?.indicaciones && <span className="block text-sm text-slate-600">{lugar.indicaciones}</span>}
+                </dd>
               </div>
             )}
           </dl>
@@ -77,12 +90,19 @@ export default async function Reservar({ params, searchParams }: PageProps<"/pro
           ) : sesion.id === pro.id ? (
             <p className="rounded-xl border border-slate-200 bg-white px-5 py-4 text-[15px] text-slate-600">Es tu propia página de reservas, tal como la ven tus pacientes.</p>
           ) : null}
-          <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-7">
+          <div className="space-y-8 rounded-xl border border-slate-200 bg-white p-5 sm:p-7">
+            <ElegirLugar
+              lugares={lugares}
+              elegido={lugar?.id}
+              titulo="¿Dónde te quieres atender?"
+              href={(l) => `/profesionales/${id}/reservar?servicio=${servicio.id}&lugar=${l}`}
+            />
             <SelectorBloques
               supabase={await crearClienteServidor()}
               servicioId={servicio.id}
+              lugarId={varios ? lugar?.id : undefined}
               fecha={fecha}
-              diasConHorario={pro.horarios.map((h) => h.dia_semana)}
+              diasConHorario={dias}
               rutaBase={rutaBase}
               accion={reservar}
               ocultos={{ servicio: servicio.id, profesional: pro.id, fecha }}

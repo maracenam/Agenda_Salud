@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { direccionLugar } from "@/lib/lugares";
 import { Aviso, EstadoCita } from "@/components/aviso";
 import { cancelarCita } from "@/lib/acciones-citas";
 import { fechaISO, formatoDia, formatoFecha, formatoFechaCorta, formatoHora, instanteActual } from "@/lib/fechas";
@@ -13,6 +14,7 @@ type Cita = {
   motivo: string | null;
   servicio: { nombre: string } | null;
   profesional: { id: string; direccion: string | null; comuna: string | null; horas_min_cambio: number; nombre: string; telefono_consulta: string | null } | null;
+  lugar: { nombre: string; direccion: string | null; comuna: string | null; indicaciones: string | null } | null;
 };
 
 function Acciones({ c, ahora }: { c: Cita; ahora: number }) {
@@ -39,7 +41,7 @@ export default async function MisCitas({ searchParams }: PageProps<"/mis-citas">
   const { id, supabase, perfil } = await requerirSesion();
   const { data } = await supabase
     .from("citas")
-    .select("id, inicio, estado, motivo, servicio:servicios(nombre), profesional:profesionales(id, direccion, comuna, horas_min_cambio, nombre, telefono_consulta)")
+    .select("id, inicio, estado, motivo, servicio:servicios(nombre), profesional:profesionales(id, direccion, comuna, horas_min_cambio, nombre, telefono_consulta), lugar:lugares(nombre, direccion, comuna, indicaciones)")
     .eq("paciente_id", id)
     .order("inicio", { ascending: false })
     .limit(100);
@@ -103,8 +105,14 @@ export default async function MisCitas({ searchParams }: PageProps<"/mis-citas">
               <h2 id="proxima" className="text-[15px] font-semibold text-white">Tu próxima hora</h2>
               <p className="cifra mt-1 text-[40px] leading-none tracking-[-0.03em]">{formatoHora(primera.inicio)}</p>
               <p className="mt-3 text-lg font-semibold">{primera.servicio?.nombre} con {primera.profesional?.nombre}</p>
-              {(primera.profesional?.direccion || primera.profesional?.comuna) && (
-                <p className="text-[15px] text-white">{[primera.profesional?.direccion, primera.profesional?.comuna].filter(Boolean).join(", ")}</p>
+              {primera.lugar ? (
+                <p className="text-[15px] text-white">
+                  {primera.lugar.nombre}
+                  {direccionLugar(primera.lugar) && <>, {direccionLugar(primera.lugar)}</>}
+                  {primera.lugar.indicaciones && <span className="block text-white/85">{primera.lugar.indicaciones}</span>}
+                </p>
+              ) : (
+                direccionLugar(primera.profesional) && <p className="text-[15px] text-white">{direccionLugar(primera.profesional)}</p>
               )}
             </div>
             <div className="[&_.btn-peligro]:text-white [&_.btn-peligro]:underline [&_.btn-peligro]:hover:bg-white/10 [&_.btn-sec]:border-white/30 [&_.btn-sec]:bg-transparent [&_.btn-sec]:text-white [&_.btn-sec]:hover:bg-white/10 [&_p]:text-white">
@@ -129,6 +137,7 @@ export default async function MisCitas({ searchParams }: PageProps<"/mis-citas">
                 <div>
                   <p className="font-semibold"><span className="mayus">{formatoFecha(c.inicio)}</span>, <span className="cifra">{formatoHora(c.inicio)}</span></p>
                   <p className="text-[15px] text-slate-600">{c.servicio?.nombre} con {c.profesional?.nombre}</p>
+                  {c.lugar && <p className="text-sm text-slate-600">{[c.lugar.nombre, direccionLugar(c.lugar)].filter(Boolean).join(", ")}</p>}
                 </div>
                 <Acciones c={c} ahora={ahora} />
               </li>

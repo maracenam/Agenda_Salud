@@ -6,6 +6,8 @@ import { SelectorBloques } from "@/components/selector-bloques";
 import { reprogramarCita } from "@/lib/acciones-citas";
 import { esFechaValida, fechaISO, formatoFecha, formatoHora, hoyChile } from "@/lib/fechas";
 import { requerirSesion } from "@/lib/sesion";
+import { ElegirLugar } from "@/components/elegir-lugar";
+import { diasDeLugar, direccionLugar, elegirLugar, lugaresConHorario } from "@/lib/lugares";
 
 export const metadata = { title: "Cambiar hora" };
 
@@ -16,9 +18,11 @@ type Cita = {
   servicio_id: string | null;
   paciente_id: string;
   profesional_id: string;
+  lugar_id: string | null;
   servicio: { nombre: string } | null;
   paciente: { nombre: string } | null;
-  profesional: { nombre: string; horarios: { dia_semana: number }[] } | null;
+  profesional: { nombre: string; horarios: { dia_semana: number; lugar_id: string | null }[] } | null;
+  lugar: { id: string; nombre: string; direccion: string | null; comuna: string | null } | null;
 };
 
 /** Página para cambiar la hora de una cita. La usa la paciente y también la profesional (?volver=/panel). */
@@ -29,7 +33,7 @@ export default async function Reprogramar({ params, searchParams }: PageProps<"/
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { data } = await supabase
     .from("citas")
-    .select("id, inicio, estado, servicio_id, paciente_id, profesional_id, servicio:servicios(nombre), paciente:perfiles!citas_paciente_id_fkey(nombre), profesional:profesionales(nombre, horarios(dia_semana))")
+    .select("id, inicio, estado, servicio_id, paciente_id, profesional_id, lugar_id, servicio:servicios(nombre), paciente:perfiles!citas_paciente_id_fkey(nombre), profesional:profesionales(nombre, horarios(dia_semana, lugar_id)), lugar:lugares(id, nombre, direccion, comuna)")
     .eq("id", id)
     .maybeSingle();
   const cita = data as unknown as Cita | null;
@@ -38,7 +42,14 @@ export default async function Reprogramar({ params, searchParams }: PageProps<"/
   const volverA = sp.volver === "/panel" ? "/panel" : "/mis-citas";
   const fechaDefecto = fechaISO(cita.inicio) >= hoyChile() ? fechaISO(cita.inicio) : hoyChile();
   const fecha = esFechaValida(sp.fecha as string) ? (sp.fecha as string) : fechaDefecto;
-  const rutaBase = `/mis-citas/${id}/reprogramar${volverA === "/panel" ? "?volver=/panel" : ""}`;
+  // CU-16: por defecto se ofrecen horas en el mismo lugar; si atiende en varios, se puede elegir otro.
+  const horarios = cita.profesional?.horarios ?? [];
+  const { data: lugaresBD } = await supabase.from("lugares").select("id, nombre, direccion, comuna, color, activo").eq("profesional_id", cita.profesional_id).eq("activo", true).order("creado_en").order("id");
+  const lugares = lugaresConHorario(lugaresBD ?? [], horarios).map((l) => ({ ...l, dias: diasDeLugar(horarios, l.id) }));
+  const varios = lugares.length > 1;
+  const lugar = varios ? elegirLugar(lugares, sp.lugar, cita.lugar_id) : undefined;
+  const base = `/mis-citas/${id}/reprogramar${volverA === "/panel" ? "?volver=/panel" : ""}`;
+  const rutaBase = lugar ? `${base}${base.includes("?") ? "&" : "?"}lugar=${lugar.id}` : base;
 
   const conQuien = volverA === "/panel" ? cita.paciente?.nombre : cita.profesional?.nombre;
 
@@ -60,16 +71,32 @@ export default async function Reprogramar({ params, searchParams }: PageProps<"/
               <dt className="text-sm font-semibold text-slate-600">{volverA === "/panel" ? "Paciente" : "Profesional"}</dt>
               <dd>{conQuien}</dd>
             </div>
+            {cita.lugar && (
+              <div>
+                <dt className="text-sm font-semibold text-slate-600">Lugar actual</dt>
+                <dd>
+                  <span className="block">{cita.lugar.nombre}</span>
+                  {direccionLugar(cita.lugar) && <span className="block text-sm text-slate-600">{direccionLugar(cita.lugar)}</span>}
+                </dd>
+              </div>
+            )}
           </dl>
         </aside>
         <div className="min-w-0 space-y-4">
           <Aviso error={sp.error} />
-          <div className="rounded-xl border border-slate-200 bg-white p-5 sm:p-7">
+          <div className="space-y-8 rounded-xl border border-slate-200 bg-white p-5 sm:p-7">
+            <ElegirLugar
+              lugares={lugares}
+              elegido={lugar?.id}
+              titulo="Dónde"
+              href={(l) => `${base}${base.includes("?") ? "&" : "?"}lugar=${l}`}
+            />
             <SelectorBloques
               supabase={supabase}
               servicioId={cita.servicio_id}
+              lugarId={lugar?.id}
               fecha={fecha}
-              diasConHorario={cita.profesional?.horarios.map((h) => h.dia_semana) ?? []}
+              diasConHorario={diasDeLugar(horarios, lugar?.id)}
               rutaBase={rutaBase}
               accion={reprogramarCita}
               ocultos={{ cita: id, volver: volverA, desde: `${rutaBase}${rutaBase.includes("?") ? "&" : "?"}fecha=${fecha}` }}

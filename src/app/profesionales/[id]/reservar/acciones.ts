@@ -6,6 +6,7 @@ import { mensajeError } from "@/lib/errores";
 import { fallo } from "@/lib/redir";
 import { obtenerSesion } from "@/lib/sesion";
 import { esPrevision } from "@/lib/ingresos";
+import { esUuid } from "@/lib/lugares";
 
 export async function reservar(formData: FormData) {
   const servicio = String(formData.get("servicio") ?? "");
@@ -13,7 +14,8 @@ export async function reservar(formData: FormData) {
   const fecha = String(formData.get("fecha") ?? "");
   const inicio = String(formData.get("inicio") ?? "");
   const motivo = String(formData.get("motivo") ?? "").trim() || null;
-  const ruta = `/profesionales/${profesional}/reservar?servicio=${servicio}&fecha=${fecha}`;
+  const lugar = String(formData.get("lugar") ?? "");
+  const ruta = `/profesionales/${profesional}/reservar?servicio=${servicio}&fecha=${fecha}${esUuid(lugar) ? `&lugar=${lugar}` : ""}`;
 
   const sesion = await obtenerSesion();
   if (!sesion) redirect(`/ingresar?siguiente=${encodeURIComponent(ruta)}`);

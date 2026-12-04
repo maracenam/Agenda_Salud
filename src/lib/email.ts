@@ -72,10 +72,11 @@ type CitaAviso = {
     especialidad: { nombre: string } | null;
   } | null;
   servicio: { nombre: string } | null;
+  lugar?: { nombre: string; direccion: string | null; comuna: string | null; indicaciones: string | null } | null;
 };
 
 const SELECT_CITA =
-  "id, inicio, paciente:perfiles!citas_paciente_id_fkey(nombre, email), profesional:profesionales(nombre, direccion, comuna, especialidad:especialidades(nombre), perfil:perfiles!profesionales_id_fkey(email)), servicio:servicios(nombre)";
+  "id, inicio, paciente:perfiles!citas_paciente_id_fkey(nombre, email), profesional:profesionales(nombre, direccion, comuna, especialidad:especialidades(nombre), perfil:perfiles!profesionales_id_fkey(email)), servicio:servicios(nombre), lugar:lugares(nombre, direccion, comuna, indicaciones)";
 
 /**
  * Carga los datos de la cita para el aviso. Primero comprueba con la sesión de quien
@@ -96,7 +97,10 @@ export function correos(c: CitaAviso, tipo: TipoAviso): Email[] {
   const especialidad = c.profesional?.especialidad?.nombre;
   const pac = c.paciente?.nombre ?? "Paciente";
   const servicio = c.servicio?.nombre ?? "Atención";
-  const lugar = [c.profesional?.direccion, c.profesional?.comuna].filter(Boolean).join(", ");
+  // CU-16: la dirección es la del lugar de la cita; las citas antiguas usan la del perfil.
+  const lugar = c.lugar
+    ? [c.lugar.nombre, c.lugar.direccion, c.lugar.comuna].filter(Boolean).join(", ") + (c.lugar.indicaciones ? `. ${c.lugar.indicaciones}` : "")
+    : [c.profesional?.direccion, c.profesional?.comuna].filter(Boolean).join(", ");
   const detalle = `<p><b>${esc(servicio)}</b> con ${esc(pro)}${especialidad ? ` (${esc(especialidad)})` : ""}<br>${esc(cuando)}${lugar ? `<br>${esc(lugar)}` : ""}</p>`;
   const lista: Email[] = [];
   const paraPaciente = c.paciente?.email;

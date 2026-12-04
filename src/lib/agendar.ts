@@ -130,8 +130,10 @@ export async function agendarCita(args: {
   /** Hora escrita a mano: puede quedar fuera del horario, nunca sobre otra cita. */
   horaLibre?: boolean;
   motivo?: string | null;
+  /** CU-16: lugar de atención elegido. En un bloque del horario debe ser el de su franja. */
+  lugar?: string | null;
 }): Promise<Resultado> {
-  const { supabase, admin, profesionalId, paciente, servicio, inicio, motivo, horaLibre = false } = args;
+  const { supabase, admin, profesionalId, paciente, servicio, inicio, motivo, horaLibre = false, lugar = null } = args;
   if (!servicio) return { ok: false, error: "Elige una prestación." };
   if (!inicio || Number.isNaN(Date.parse(inicio))) return { ok: false, error: "Elige una hora." };
 
@@ -156,6 +158,8 @@ export async function agendarCita(args: {
     ...prestacion,
     p_hora_libre: horaLibre,
     p_motivo: motivo ?? null,
+    // Sin lugar no se envía el parámetro: así funciona igual con la base antes de migrar.
+    ...(lugar ? { p_lugar: lugar } : {}),
   });
   if (error || !data) {
     if (paciente.tipo === "nueva" && admin) await admin.auth.admin.deleteUser(pacienteId);

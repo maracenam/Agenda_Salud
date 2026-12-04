@@ -15,7 +15,11 @@ type Fila = {
   nombre: string;
   especialidad: { nombre: string; slug: string; profesion: string } | null;
   servicios: { id: string; nombre: string; precio: number | null }[];
+  lugares: { comuna: string | null }[] | null;
 };
+
+/** Comunas de sus lugares de atención, sin repetir; si no hay, la del perfil. */
+const comunasDe = (p: Fila) => [...new Set((p.lugares ?? []).map((l) => l.comuna?.trim()).filter(Boolean))].join(" · ") || p.comuna;
 
 export default async function Profesionales({ searchParams }: PageProps<"/profesionales">) {
   const sp = await searchParams;
@@ -27,14 +31,15 @@ export default async function Profesionales({ searchParams }: PageProps<"/profes
   let consulta = supabase
     .from("profesionales")
     .select(
-      `id, nombre, titulo, comuna, bio, especialidad:especialidades${esp ? "!inner" : ""}(nombre, slug, profesion), servicios(id, nombre, precio)`,
+      `id, nombre, titulo, comuna, bio, especialidad:especialidades${esp ? "!inner" : ""}(nombre, slug, profesion), servicios(id, nombre, precio), lugares${q ? "!inner" : ""}(comuna)`,
     )
     .eq("publicado", true)
     .eq("servicios.activo", true)
     .order("creado_en")
     .limit(100);
   if (esp) consulta = consulta.eq("especialidad.slug", esp.slug);
-  if (q) consulta = consulta.ilike("comuna", `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`);
+  // CU-16: se busca en la comuna de cualquiera de sus lugares de atención.
+  if (q) consulta = consulta.ilike("lugares.comuna", `%${q.replace(/[\\%_]/g, (c) => "\\" + c)}%`);
   const { data } = await consulta;
   const lista = (data ?? []) as unknown as Fila[];
   const quien = esp ? esp.nombre.toLowerCase() : "profesionales";
@@ -102,10 +107,10 @@ export default async function Profesionales({ searchParams }: PageProps<"/profes
                         <Link href={`/profesionales/${p.id}`} className="after:absolute after:inset-0 group-hover:text-marca-700">{p.nombre}</Link>
                       </h2>
                       <p className="mt-0.5 text-[15px] text-slate-700">{p.especialidad?.nombre}{p.titulo ? `, ${p.titulo}` : ""}</p>
-                      {p.comuna && (
+                      {comunasDe(p) && (
                         <p className="mt-1.5 flex items-center gap-1 text-[15px] font-medium text-slate-600">
                           <Ubicacion className="size-4" />
-                          {p.comuna}
+                          {comunasDe(p)}
                         </p>
                       )}
                     </div>

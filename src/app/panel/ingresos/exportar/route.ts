@@ -31,6 +31,7 @@ export async function GET(req: Request) {
         iva: d.iva,
         retencion: d.retencion,
         liquido: d.liquido,
+        lugar: c.cita?.lugar?.nombre ?? null,
       };
     }),
   );

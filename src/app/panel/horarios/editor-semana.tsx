@@ -19,8 +19,12 @@ import {
   redondear,
   reemplazar,
   repetir,
+  minutosPorLugar,
   type Franja,
 } from "@/lib/semana";
+import { colorLugar } from "@/lib/lugares";
+
+export type LugarEditor = { id: string; nombre: string; color: number };
 
 const DIAS = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 const CORTO = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
@@ -47,8 +51,13 @@ const horas = (min: number) => {
 let contador = 0;
 const nuevoId = () => `nueva-${++contador}`;
 
-export function EditorSemana({ iniciales }: { iniciales: Franja[] }) {
+export function EditorSemana({ iniciales, lugares = [] }: { iniciales: Franja[]; lugares?: LugarEditor[] }) {
   const [franjas, setFranjas] = useState<Franja[]>(iniciales);
+  // CU-16: lugar donde caen las franjas nuevas ("pincel"). Con un solo lugar no se muestra nada.
+  const [pincelId, setPincel] = useState<string | undefined>(lugares[0]?.id);
+  const pincel = lugares.find((l) => l.id === pincelId) ?? lugares[0];
+  const varios = lugares.length > 1;
+  const lugarDe = useCallback((f: Pick<Franja, "lugar">) => lugares.find((l) => l.id === f.lugar) ?? lugares[0], [lugares]);
   const [historial, setHistorial] = useState<Franja[][]>([]);
   const [guardadas, setGuardadas] = useState<Franja[]>(iniciales);
   const base = useMemo(() => firma(guardadas), [guardadas]);
@@ -163,7 +172,7 @@ export function EditorSemana({ iniciales }: { iniciales: Franja[] }) {
     }
     const f = final.franja;
     if (a.tipo === "crear") {
-      const nueva = { ...f, id: nuevoId() };
+      const nueva = { ...f, id: nuevoId(), lugar: pincel?.id ?? null };
       aplicar([...lista, nueva], `Franja creada: ${DIAS[f.dia]} de ${aHora(f.inicio)} a ${aHora(f.fin)}`);
       setSel(nueva.id);
     } else {
@@ -219,8 +228,8 @@ export function EditorSemana({ iniciales }: { iniciales: Franja[] }) {
     const m = minutoEn(dia, y);
     const f = franjaNueva(franjas, dia, m, m);
     if (!f) return;
-    const nueva = { id: nuevoId(), dia, ...f };
-    aplicar([...franjas, nueva], `Franja creada: ${DIAS[dia]} de ${aHora(f.inicio)} a ${aHora(f.fin)}`);
+    const nueva = { id: nuevoId(), dia, ...f, lugar: pincel?.id ?? null };
+    aplicar([...franjas, nueva], `Franja creada: ${DIAS[dia]} de ${aHora(f.inicio)} a ${aHora(f.fin)}${varios && pincel ? ` en ${pincel.nombre}` : ""}`);
     setSel(nueva.id);
   };
 
@@ -259,7 +268,7 @@ export function EditorSemana({ iniciales }: { iniciales: Franja[] }) {
 
   const guardar = () =>
     iniciarGuardado(async () => {
-      const r = await guardarSemana(franjas.map(({ dia, inicio, fin }) => ({ dia, inicio, fin })));
+      const r = await guardarSemana(franjas.map(({ dia, inicio, fin, lugar }) => ({ dia, inicio, fin, lugar: lugar ?? lugares[0]?.id ?? null })));
       if ("error" in r) {
         setAviso({ tipo: "error", texto: r.error });
       } else {
@@ -284,6 +293,7 @@ export function EditorSemana({ iniciales }: { iniciales: Franja[] }) {
     return delDia(lista, dia);
   };
   const totalMin = minutosSemana(franjas);
+  const porLugar = minutosPorLugar(franjas.map((f) => ({ ...f, lugar: lugarDe(f)?.id ?? null })));
 
   return (
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
@@ -294,6 +304,26 @@ export function EditorSemana({ iniciales }: { iniciales: Franja[] }) {
             <span className="cifra font-semibold text-tinta">{horas(totalMin)}</span> horas de atención por semana
           </p>
         </div>
+
+        {varios && (
+          <fieldset className="border-b border-slate-200 px-4 py-3 sm:px-5">
+            <legend className="sr-only">Lugar de las franjas nuevas</legend>
+            <p className="mb-2 text-sm font-semibold text-slate-700" aria-hidden="true">Las franjas nuevas van en</p>
+            <div className="flex flex-wrap gap-2">
+              {lugares.map((l) => {
+                const c = colorLugar(l.color);
+                return (
+                  <label key={l.id} className="chip cursor-pointer gap-2 has-checked:border-tinta has-checked:bg-white has-checked:text-tinta has-checked:ring-2 has-checked:ring-tinta has-focus-visible:outline-3 has-focus-visible:outline-amarillo">
+                    <input type="radio" name="pincel" className="sr-only" checked={pincel?.id === l.id} onChange={() => setPincel(l.id)} />
+                    <span aria-hidden="true" className={`size-3 rounded-full ${c.punto}`} />
+                    {l.nombre}
+                    <span className="cifra text-sm font-normal text-slate-600">{horas(porLugar.get(l.id) ?? 0)} h</span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
 
         <div className="px-2 pt-2 pb-4 sm:px-5 sm:pt-3">
           <div
@@ -346,6 +376,8 @@ export function EditorSemana({ iniciales }: { iniciales: Franja[] }) {
                   <BloqueFranja
                     key={f.id}
                     f={f}
+                    lugar={lugarDe(f)}
+                    mostrarLugar={varios}
                     top={pct(f.inicio)}
                     alto={pct(f.fin) - pct(f.inicio)}
                     seleccionada={f.id === sel}
@@ -357,6 +389,7 @@ export function EditorSemana({ iniciales }: { iniciales: Franja[] }) {
                 {previa && previa.franja.dia === d && (
                   <BloqueFranja
                     f={previa.franja}
+                    lugar={previa.franja.id === "nueva" ? pincel : lugarDe(previa.franja)}
                     top={pct(previa.franja.inicio)}
                     alto={pct(previa.franja.fin) - pct(previa.franja.inicio)}
                     fantasma={previa.franja.id === "nueva" ? "nueva" : previa.valida ? "moviendo" : "invalida"}
@@ -415,6 +448,7 @@ export function EditorSemana({ iniciales }: { iniciales: Franja[] }) {
             key={seleccionada.id}
             f={seleccionada}
             franjas={franjas}
+            lugares={varios ? lugares : []}
             onCambiar={(f) => aplicar(reemplazar(franjas, f), `${DIAS[f.dia]} de ${aHora(f.inicio)} a ${aHora(f.fin)}`)}
             onRepetir={(dias) => {
               const r = repetir(franjas, seleccionada.id, dias, nuevoId);
@@ -427,6 +461,8 @@ export function EditorSemana({ iniciales }: { iniciales: Franja[] }) {
         ) : (
           <PanelGeneral
             franjas={franjas}
+            lugares={varios ? lugares : []}
+            pincel={pincel?.id}
             onAgregar={(f) => {
               const nueva = { id: nuevoId(), ...f };
               aplicar([...franjas, nueva], `Franja creada: ${DIAS[f.dia]} de ${aHora(f.inicio)} a ${aHora(f.fin)}`);
@@ -442,6 +478,8 @@ export function EditorSemana({ iniciales }: { iniciales: Franja[] }) {
 /* Bloque de una franja en la grilla ----------------------------------------- */
 function BloqueFranja({
   f,
+  lugar,
+  mostrarLugar,
   top,
   alto,
   seleccionada,
@@ -451,6 +489,8 @@ function BloqueFranja({
   onClick,
 }: {
   f: Franja;
+  lugar?: LugarEditor;
+  mostrarLugar?: boolean;
   top: number;
   alto: number;
   seleccionada?: boolean;
@@ -460,15 +500,16 @@ function BloqueFranja({
   onClick?: () => void;
 }) {
   const corta = f.fin - f.inicio < 45;
+  const color = colorLugar(lugar?.color).franja;
   const estilo = fantasma
     ? fantasma === "invalida"
       ? "border-2 border-dashed border-rosa bg-rosa-claro/90 text-tinta"
       : fantasma === "nueva"
         ? "border-2 border-dashed border-marca-600 bg-marca-50/90 text-marca-800"
-        : "border-2 border-marca-700 bg-acento-claro text-acento shadow-[0_10px_24px_-12px_rgb(38_33_74/0.55)]"
+        : `${color} border-2 border-tinta! shadow-[0_10px_24px_-12px_rgb(38_33_74/0.55)]`
     : seleccionada
-      ? "border-2 border-marca-700 bg-acento-claro text-acento shadow-[0_6px_16px_-10px_rgb(38_33_74/0.5)]"
-      : "border border-acento-suave bg-acento-claro text-acento hover:border-acento";
+      ? `${color} border-2 border-tinta! shadow-[0_6px_16px_-10px_rgb(38_33_74/0.5)]`
+      : `${color} border`;
   const texto = (
     <>
       <span className="cifra block text-[11px] leading-tight font-semibold sm:text-[13px]">
@@ -476,6 +517,9 @@ function BloqueFranja({
         <span className="max-sm:hidden"> a {aHora(f.fin)}</span>
       </span>
       {!corta && <span className="cifra block text-[11px] leading-tight sm:hidden">{aHora(f.fin)}</span>}
+      {mostrarLugar && lugar && f.fin - f.inicio >= 60 && (
+        <span className="mt-0.5 block w-full truncate text-[11px] leading-tight font-medium opacity-90 max-sm:hidden sm:text-xs">{lugar.nombre}</span>
+      )}
     </>
   );
   const posicion = { top: `${top}%`, height: `${alto}%` };
@@ -500,7 +544,7 @@ function BloqueFranja({
         onClick={onClick}
         onKeyDown={onKeyDown}
         aria-pressed={seleccionada}
-        aria-label={`${DIAS[f.dia]} de ${aHora(f.inicio)} a ${aHora(f.fin)}. Flechas para mover, Mayúscula y flechas para cambiar el término, Suprimir para quitar.`}
+        aria-label={`${DIAS[f.dia]} de ${aHora(f.inicio)} a ${aHora(f.fin)}${mostrarLugar && lugar ? `, en ${lugar.nombre}` : ""}. Flechas para mover, Mayúscula y flechas para cambiar el término, Suprimir para quitar.`}
         className={`flex h-full w-full cursor-grab flex-col items-start justify-start overflow-hidden rounded-md px-1 py-0.5 text-left transition-[border-color,box-shadow] duration-150 active:cursor-grabbing sm:px-2 sm:py-1 ${estilo}`}
       >
         {texto}
@@ -526,6 +570,7 @@ function BloqueFranja({
 function PanelFranja({
   f,
   franjas,
+  lugares,
   onCambiar,
   onRepetir,
   onQuitar,
@@ -533,6 +578,7 @@ function PanelFranja({
 }: {
   f: Franja;
   franjas: Franja[];
+  lugares: LugarEditor[];
   onCambiar: (f: Franja) => void;
   onRepetir: (dias: number[]) => number[];
   onQuitar: () => void;
@@ -617,6 +663,22 @@ function PanelFranja({
           )}
         </div>
 
+        {lugares.length > 1 && (
+          <div>
+            <label className="etiqueta" htmlFor="franja-lugar">Lugar</label>
+            <select
+              id="franja-lugar"
+              className="campo"
+              value={lugares.some((l) => l.id === f.lugar) ? (f.lugar as string) : lugares[0].id}
+              onChange={(e) => onCambiar({ ...f, lugar: e.target.value })}
+            >
+              {lugares.map((l) => (
+                <option key={l.id} value={l.id}>{l.nombre}</option>
+              ))}
+            </select>
+          </div>
+        )}
+
         <fieldset>
           <legend className="etiqueta">Repetir esta franja en</legend>
           <ChipsDias
@@ -672,10 +734,14 @@ function revisar(franjas: Franja[], f: Franja, i: string, t: string): { campo: "
 /* Panel lateral sin selección -------------------------------------------- */
 function PanelGeneral({
   franjas,
+  lugares,
+  pincel,
   onAgregar,
   onCopiar,
 }: {
   franjas: Franja[];
+  lugares: LugarEditor[];
+  pincel?: string;
   onAgregar: (f: Omit<Franja, "id">) => void;
   onCopiar: (desde: number, a: number[]) => void;
 }) {
@@ -683,6 +749,8 @@ function PanelGeneral({
   const [inicio, setInicio] = useState("09:00");
   const [fin, setFin] = useState("13:00");
   const [error, setError] = useState("");
+  const [lugar, setLugar] = useState<string | undefined>(undefined);
+  const lugarElegido = lugares.some((l) => l.id === lugar) ? lugar : pincel;
   const conHorario = ORDEN_SEMANA.filter((d) => franjas.some((f) => f.dia === d));
   const [desde, setDesde] = useState<number>(conHorario[0] ?? 1);
   const [destino, setDestino] = useState<number[]>([]);
@@ -696,7 +764,7 @@ function PanelGeneral({
       return;
     }
     setError("");
-    onAgregar({ dia, inicio: aMinutos(inicio)!, fin: aMinutos(fin)! });
+    onAgregar({ dia, inicio: aMinutos(inicio)!, fin: aMinutos(fin)!, lugar: lugarElegido ?? null });
   };
 
   return (
@@ -731,6 +799,16 @@ function PanelGeneral({
             <input id="nueva-fin" className="campo cifra" type="time" step={300} value={fin} onChange={(e) => setFin(e.target.value)} />
           </div>
         </div>
+        {lugares.length > 1 && (
+          <div>
+            <label className="etiqueta" htmlFor="nueva-lugar">Lugar</label>
+            <select id="nueva-lugar" className="campo" value={lugarElegido} onChange={(e) => setLugar(e.target.value)}>
+              {lugares.map((l) => (
+                <option key={l.id} value={l.id}>{l.nombre}</option>
+              ))}
+            </select>
+          </div>
+        )}
         {error && <p className="text-sm font-medium text-red-800" role="alert">{error}</p>}
         <button className="btn w-full">Agregar franja</button>
       </form>

@@ -8,6 +8,7 @@ import { Flecha, FlechaAtras } from "@/components/marca";
 import { CobroCita } from "@/components/cobro-cita";
 import { sugerenciasCobro } from "@/lib/cobros";
 import { nombrePrevision, type MedioPago, type Prevision } from "@/lib/ingresos";
+import { colorLugar, direccionLugar, esUuid } from "@/lib/lugares";
 
 export const metadata = { title: "Mi agenda" };
 
@@ -20,6 +21,7 @@ type Cita = {
   paciente: { id: string; nombre: string; telefono: string | null; prevision: Prevision | null; isapre: string | null } | null;
   servicio: { nombre: string; precio: number | null } | null;
   pago: { medio: MedioPago; monto: number; folio_bono: string | null } | null;
+  lugar: { id: string; nombre: string; direccion: string | null; comuna: string | null; color: number } | null;
 };
 
 const HORA_PX = 72;
@@ -48,20 +50,29 @@ export default async function Agenda({ searchParams }: PageProps<"/panel">) {
   const desde = semana ? inicioSemana(fecha) : fecha;
   const hasta = sumarDias(desde, semana ? 7 : 1);
   const paso = semana ? 7 : 1;
-  const ruta = (f: string, v = semana ? "semana" : "dia", cita?: string) => `/panel?fecha=${f}&vista=${v}${cita ? `&cita=${cita}` : ""}`;
+  // CU-16: filtro por lugar de atención (?lugar=). Se mantiene al navegar entre días.
+  const filtro = esUuid(sp.lugar) ? sp.lugar : undefined;
+  const ruta = (f: string, v = semana ? "semana" : "dia", cita?: string, lugar: string | undefined = filtro) =>
+    `/panel?fecha=${f}&vista=${v}${lugar ? `&lugar=${lugar}` : ""}${cita ? `&cita=${cita}` : ""}`;
   const aquí = ruta(fecha);
 
-  const [{ data }, { data: horarios }] = await Promise.all([
-    supabase
-      .from("citas")
-      .select("id, inicio, fin, estado, motivo, paciente:perfiles!citas_paciente_id_fkey(id, nombre, telefono, prevision, isapre), servicio:servicios(nombre, precio), pago:pagos(medio, monto, folio_bono)")
-      .eq("profesional_id", id)
-      .gte("inicio", inicioDiaChile(desde).toISOString())
-      .lt("inicio", inicioDiaChile(hasta).toISOString())
-      .order("inicio"),
-    supabase.from("horarios").select("hora_inicio, hora_fin").eq("profesional_id", id),
+  let consulta = supabase
+    .from("citas")
+    .select("id, inicio, fin, estado, motivo, paciente:perfiles!citas_paciente_id_fkey(id, nombre, telefono, prevision, isapre), servicio:servicios(nombre, precio), pago:pagos(medio, monto, folio_bono), lugar:lugares(id, nombre, direccion, comuna, color)")
+    .eq("profesional_id", id)
+    .gte("inicio", inicioDiaChile(desde).toISOString())
+    .lt("inicio", inicioDiaChile(hasta).toISOString())
+    .order("inicio");
+  if (filtro) consulta = consulta.eq("lugar_id", filtro);
+  const [{ data }, { data: horarios }, { data: lugaresBD }] = await Promise.all([
+    consulta,
+    supabase.from("horarios").select("hora_inicio, hora_fin, lugar_id").eq("profesional_id", id),
+    supabase.from("lugares").select("id, nombre, color").eq("profesional_id", id).eq("activo", true).order("creado_en").order("id"),
   ]);
   const citas = (data ?? []) as unknown as Cita[];
+  const lugares = lugaresBD ?? [];
+  const varios = lugares.length > 1;
+  const lugarFiltro = lugares.find((l) => l.id === filtro);
   const activas = citas.filter((c) => c.estado !== "cancelada");
 
   const ahora = instanteActual();
@@ -76,7 +87,7 @@ export default async function Agenda({ searchParams }: PageProps<"/panel">) {
 
   // Rango visible: de la primera hora de atención (o cita) a la última.
   const minutos = [
-    ...(horarios ?? []).flatMap((h) => [Number(h.hora_inicio.slice(0, 2)) * 60, Number(h.hora_fin.slice(0, 2)) * 60 + Number(h.hora_fin.slice(3, 5))]),
+    ...(horarios ?? []).filter((h) => !filtro || h.lugar_id === filtro).flatMap((h) => [Number(h.hora_inicio.slice(0, 2)) * 60, Number(h.hora_fin.slice(0, 2)) * 60 + Number(h.hora_fin.slice(3, 5))]),
     ...citas.flatMap((c) => [minutosChile(c.inicio), minutosChile(c.fin)]),
   ];
   const desdeMin = Math.floor(Math.min(8 * 60 + 60, ...minutos) / 60) * 60;
@@ -118,11 +129,14 @@ export default async function Agenda({ searchParams }: PageProps<"/panel">) {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-[15px] font-semibold text-marca-700">{!semana && fecha === hoy ? "Hoy" : semana ? "Vista semanal" : "Agenda"}</p>
+          <p className="text-[15px] font-semibold text-marca-700">
+            {!semana && fecha === hoy ? "Hoy" : semana ? "Vista semanal" : "Agenda"}
+            {lugarFiltro && <span className="text-slate-600"> · {lugarFiltro.nombre}</span>}
+          </p>
           <h1 className="titulo mayus">{titulo}</h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link className="btn" href={`/panel/citas/nueva?fecha=${fecha < hoy ? hoy : fecha}`}>
+          <Link className="btn" href={`/panel/citas/nueva?fecha=${fecha < hoy ? hoy : fecha}${filtro ? `&lugar=${filtro}` : ""}`}>
             <span aria-hidden="true" className="text-lg leading-none">+</span>Nueva cita
           </Link>
           <div className="flex rounded-lg border border-slate-300 bg-white">
@@ -138,6 +152,20 @@ export default async function Agenda({ searchParams }: PageProps<"/panel">) {
       </div>
 
       <Aviso error={sp.error} ok={sp.ok} />
+
+      {varios && (
+        <nav aria-label="Filtrar por lugar" className="-mt-2 flex flex-wrap items-center gap-2">
+          <Link href={ruta(fecha, undefined, undefined, "")} scroll={false} aria-current={!filtro ? "true" : undefined} className={`chip ${!filtro ? "chip-activo" : ""}`}>
+            Todos los lugares
+          </Link>
+          {lugares.map((l) => (
+            <Link key={l.id} href={ruta(fecha, undefined, undefined, l.id)} scroll={false} aria-current={filtro === l.id ? "true" : undefined} className={`chip gap-2 ${filtro === l.id ? "chip-activo" : ""}`}>
+              <span aria-hidden="true" className={`size-2.5 rounded-full ${colorLugar(l.color).punto} ${filtro === l.id ? "ring-2 ring-white" : ""}`} />
+              {l.nombre}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       {semana ? (
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
@@ -170,8 +198,12 @@ export default async function Agenda({ searchParams }: PageProps<"/panel">) {
                         className={`bloque-cita absolute inset-x-1 overflow-hidden rounded-md border px-1.5 py-1 text-xs leading-tight ${claseBloque(c, c.id === siguiente, false)}`}
                         style={{ top: y(c.inicio) + 1, height: Math.max(y(c.fin) - y(c.inicio) - 2, 22) }}
                       >
-                        <span className="cifra block">{formatoHora(c.inicio)}</span>
+                        <span className="cifra flex items-center gap-1">
+                          {varios && !filtro && c.lugar && <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${colorLugar(c.lugar.color).punto}`} />}
+                          {formatoHora(c.inicio)}
+                        </span>
                         <span className="block truncate font-semibold">{c.paciente?.nombre.split(" ")[0]}</span>
+                        {varios && !filtro && c.lugar && <span className="sr-only">en {c.lugar.nombre}</span>}
                       </Link>
                     ))}
                 </div>
@@ -194,7 +226,7 @@ export default async function Agenda({ searchParams }: PageProps<"/panel">) {
                 {mostrarAhora(fecha) && lineaAhora}
                 {citas.length === 0 && (
                   <div className="absolute inset-x-6 top-10 rounded-xl border border-dashed border-slate-300 bg-white/80 p-6 text-center">
-                    <p className="text-lg font-bold">Día libre</p>
+                    <p className="text-lg font-bold">{lugarFiltro ? `Sin citas en ${lugarFiltro.nombre}` : "Día libre"}</p>
                     <p className="mt-1 text-slate-600">Cuando una paciente reserve, o cuando agendes una cita, aparece aquí en su hora.</p>
                     <Link className="enlace mt-3 inline-block" href={`/panel/citas/nueva?fecha=${fecha < hoy ? hoy : fecha}`}>Agendar una cita</Link>
                   </div>
@@ -213,7 +245,13 @@ export default async function Agenda({ searchParams }: PageProps<"/panel">) {
                       <span className="cifra shrink-0 text-[15px]">{formatoHora(c.inicio)}</span>
                       <span className="min-w-0 text-[15px] leading-tight">
                         <span className="block truncate font-semibold">{c.paciente?.nombre ?? "Paciente"}</span>
-                        {h >= 50 && <span className="block truncate text-sm opacity-80">{c.servicio?.nombre}</span>}
+                        {h >= 50 && (
+                          <span className="flex items-center gap-1.5 truncate text-sm opacity-80">
+                            {varios && !filtro && c.lugar && <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${colorLugar(c.lugar.color).punto}`} />}
+                            <span className="truncate">{c.servicio?.nombre}{varios && !filtro && c.lugar ? ` · ${c.lugar.nombre}` : ""}</span>
+                          </span>
+                        )}
+                        {h < 50 && varios && !filtro && c.lugar && <span className="sr-only">en {c.lugar.nombre}</span>}
                       </span>
                       {c.id === siguiente && <span className="ml-auto shrink-0 self-start rounded-md bg-white/20 px-1.5 py-0.5 text-xs font-semibold">Siguiente</span>}
                       {c.estado === "no_asistio" && <span className="ml-auto shrink-0 self-start text-xs font-semibold">No asistió</span>}
@@ -236,6 +274,15 @@ export default async function Agenda({ searchParams }: PageProps<"/panel">) {
                 <p className="text-[15px] text-slate-600">hasta las {formatoHora(elegida.fin)}</p>
                 <p className="mt-4 text-xl leading-tight font-bold">{elegida.paciente?.nombre ?? "Paciente"}</p>
                 <p className="text-slate-700">{elegida.servicio?.nombre}</p>
+                {elegida.lugar && (varios || direccionLugar(elegida.lugar)) && (
+                  <p className="mt-1 flex items-start gap-1.5 text-[15px] text-slate-700">
+                    <span aria-hidden="true" className={`mt-1.5 size-2.5 shrink-0 rounded-full ${colorLugar(elegida.lugar.color).punto}`} />
+                    <span>
+                      <span className="font-semibold">{elegida.lugar.nombre}</span>
+                      {direccionLugar(elegida.lugar) && <span className="block text-sm text-slate-600">{direccionLugar(elegida.lugar)}</span>}
+                    </span>
+                  </p>
+                )}
                 <p className="text-[15px] text-slate-600">{nombrePrevision(elegida.paciente?.prevision, elegida.paciente?.isapre)}</p>
                 {elegida.paciente?.telefono && (
                   <a href={`tel:${elegida.paciente.telefono.replace(/\s/g, "")}`} className="mt-1 inline-block text-[15px] text-slate-600 hover:text-tinta hover:underline">{elegida.paciente.telefono}</a>
