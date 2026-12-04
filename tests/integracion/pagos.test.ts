@@ -63,7 +63,7 @@ describe.skipIf(!disponible)("Sistema: cobro de atenciones y Mis ingresos", () =
     expect(data!.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("CU-16: el régimen se guarda privado y se aplica a los cobros sin boleta", async () => {
+  it("CU-17: el régimen se guarda privado y se aplica a los cobros sin boleta", async () => {
     const g = await mat.c.from("datos_tributarios").upsert({ profesional_id: mat.id, regimen: "exento" }, { onConflict: "profesional_id" });
     expect(g.error).toBeNull();
     expect((await kine.c.from("datos_tributarios").select("regimen").eq("profesional_id", mat.id)).data).toEqual([]);

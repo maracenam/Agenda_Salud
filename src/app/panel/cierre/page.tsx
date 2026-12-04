@@ -40,7 +40,7 @@ export default async function Cierre({ searchParams }: PageProps<"/panel/cierre"
   );
   const sug = await sugerenciasCobro(supabase, id, filas.map((c) => ({ id: c.id, precio: c.servicio?.precio ?? null, prevision: c.paciente?.prevision ?? null })));
   const aquí = `/panel/cierre?fecha=${fecha}`;
-  // CU-16: cuánto es impuesto si se cobra lo propuesto, con el régimen actual.
+  // CU-17: cuánto es impuesto si se cobra lo propuesto, con el régimen actual.
   const { regimen } = await regimenDe(supabase, id);
   const anio = Number(fecha.slice(0, 4));
   const propuesto = filas.reduce(

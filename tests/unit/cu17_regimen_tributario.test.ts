@@ -1,8 +1,8 @@
-// CU-16 régimen tributario: bruto, IVA o retención y líquido en Mis ingresos y el cierre
+// CU-17 régimen tributario: bruto, IVA o retención y líquido en Mis ingresos y el cierre
 import { describe, expect, it } from "vitest";
 import { csvIngresos, desglosar, esRegimen, esTratamientoIva, llevaIva, nombreRegimen, resumenIngresos, separarIva, TASA_IVA } from "@/lib/ingresos";
 
-describe("CU-16 validación", () => {
+describe("CU-17 validación", () => {
   it("régimen solo de la lista blanca", () => {
     expect(esRegimen("honorarios")).toBe(true);
     expect(esRegimen("exento")).toBe(true);
@@ -22,7 +22,7 @@ describe("CU-16 validación", () => {
   });
 });
 
-describe("CU-16 llevaIva", () => {
+describe("CU-17 llevaIva", () => {
   it("con honorarios nunca hay IVA, aunque la prestación diga afecta", () => {
     expect(llevaIva("honorarios")).toBe(false);
     expect(llevaIva("honorarios", "afecto")).toBe(false);
@@ -37,7 +37,7 @@ describe("CU-16 llevaIva", () => {
   });
 });
 
-describe("CU-16 IVA incluido", () => {
+describe("CU-17 IVA incluido", () => {
   it("la tasa es 19%", () => expect(TASA_IVA).toBe(19));
   it("separa neto e IVA de un precio con IVA, sumando exacto", () => {
     expect(separarIva(119000)).toEqual({ neto: 100000, iva: 19000 });
@@ -50,7 +50,7 @@ describe("CU-16 IVA incluido", () => {
   });
 });
 
-describe("CU-16 desglosar", () => {
+describe("CU-17 desglosar", () => {
   it("honorarios: retención 15,25% en 2026", () =>
     expect(desglosar(100000, "honorarios", false, 2026)).toEqual({ bruto: 100000, iva: 0, retencion: 15250, liquido: 84750 }));
   it("honorarios: 16% en 2027", () => expect(desglosar(100000, "honorarios", false, 2027).retencion).toBe(16000));
@@ -60,7 +60,7 @@ describe("CU-16 desglosar", () => {
   it("empresa afecta con prestación exenta: sin IVA", () => expect(desglosar(20000, "afecto", false, 2026).iva).toBe(0));
 });
 
-describe("CU-16 resumenIngresos por régimen", () => {
+describe("CU-17 resumenIngresos por régimen", () => {
   const base = { medio: "transferencia" as const, boleta_emitida: false };
   it("cobros antiguos sin régimen se calculan como honorarios (igual que antes)", () => {
     const r = resumenIngresos([{ id: "1", ...base, monto: 100000 }], 2026);
@@ -100,7 +100,7 @@ describe("CU-16 resumenIngresos por régimen", () => {
   });
 });
 
-describe("CU-16 exportar con desglose", () => {
+describe("CU-17 exportar con desglose", () => {
   it("agrega régimen, IVA, retención y líquido al final", () => {
     const csv = csvIngresos([
       { fecha: "2026-12-03", hora: "10:00", paciente: "Ana", rut: null, prestacion: "Ecografía", prevision: "Particular", medio: "Tarjeta", folio_bono: null, monto: 119000, boleta: true, boleta_numero: "9", regimen: "Empresa, con IVA", iva: 19000, retencion: 0, liquido: 100000 },

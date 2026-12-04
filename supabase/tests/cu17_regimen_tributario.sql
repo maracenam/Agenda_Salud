@@ -1,4 +1,4 @@
--- CU-16 régimen tributario: cada cobro guarda cómo boleteaba la profesional
+-- CU-17 régimen tributario: cada cobro guarda cómo boleteaba la profesional
 begin;
 \ir _ayuda.psql
 select plan(21);

@@ -109,7 +109,7 @@ test("Mis ingresos: total, retención, boleta y exportar", async ({ page }, info
   await expect(page.getByText("Emitida N° 51")).toBeVisible();
 });
 
-test("CU-16: elegir empresa exenta y aplicarlo a lo que falta boletear", async ({ page }, info) => {
+test("CU-17: elegir empresa exenta y aplicarlo a lo que falta boletear", async ({ page }, info) => {
   test.skip(info.project.name !== "escritorio", "una sola vez");
   await entrar(page);
   await page.goto("/panel/perfil");

@@ -28,6 +28,8 @@ Contra la base sin la migración de endurecimiento, 8 de los ataques del pentest
 | H-10 | Baja | Mensajes de error de Postgres llegaban a la pantalla (nombres de tablas y restricciones) | Solo se muestran los mensajes propios (`P0001`); el resto, un texto genérico |
 | H-11 | Baja | El secreto del cron se comparaba con `===` (fuga por tiempo) | Comparación de hashes en tiempo constante, secreto de mínimo 16 caracteres |
 | H-12 | Crítica (dependencia de desarrollo) | `npm audit`: vulnerabilidades críticas en Vitest 3 | Actualizado a Vitest 5: 0 vulnerabilidades |
+| H-13 | Media (prevenido en CU-16) | Plantillas de ficha: riesgo de que otra profesional lea o cambie plantillas ajenas, de JSON gigante desde la API, y de perder datos clínicos al quitar un campo o cambiar sus opciones | RLS solo para la dueña (con `es_profesional`), dueña inmutable por trigger, tope de 30 plantillas, 40+20 campos y 60 KB; el servidor reconstruye cada campo por lista blanca; al guardar la ficha se conservan los valores de campos quitados y se aceptan las opciones o rangos ya guardados |
+| H-14 | Baja (CU-16) | `?volver=` del editor de plantillas podía apuntar a cualquier ruta interna | Solo se acepta una ficha (`/panel/pacientes/<uuid>`) después de normalizar con `rutaSegura` |
 
 ## Requerimientos no funcionales cubiertos en esta iteración
 

@@ -30,7 +30,7 @@ export async function cobrosDelMes(supabase: SupabaseClient, profesionalId: stri
   return { cobros: (data ?? []) as unknown as CobroMes[], error, anio: r.anio };
 }
 
-/** Régimen tributario de la profesional (CU-16). Si nunca lo eligió, honorarios. */
+/** Régimen tributario de la profesional (CU-17). Si nunca lo eligió, honorarios. */
 export async function regimenDe(supabase: SupabaseClient, profesionalId: string): Promise<{ regimen: Regimen; elegido: boolean }> {
   const { data } = await supabase.from("datos_tributarios").select("regimen").eq("profesional_id", profesionalId).maybeSingle();
   return esRegimen(data?.regimen) ? { regimen: data.regimen, elegido: true } : { regimen: "honorarios", elegido: false };

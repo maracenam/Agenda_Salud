@@ -1,4 +1,4 @@
-# Régimen tributario en Mis ingresos (CU-16)
+# Régimen tributario en Mis ingresos (CU-17)
 
 La profesional elige en **Mi perfil → Cómo boleteas** uno de tres regímenes. Con él, *Mis ingresos*,
 el *Cierre del día* y el Excel muestran **bruto, impuesto (IVA o retención) y lo que queda**.

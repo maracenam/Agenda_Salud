@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
  * solo para esa cita y elige una hora fuera de su horario. Si la hora choca, no deja agendar.
  */
 const s = process.env.E2E_SUFIJO ?? "local";
-const CLAVE = "Clave-Segura-123";
+const CLAVE = "Clave-Segura-2026!";
 const CAPTURAS = process.env.E2E_CAPTURAS;
 
 function proximoLunes() {

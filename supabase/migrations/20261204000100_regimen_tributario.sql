@@ -1,4 +1,4 @@
--- CU-16 Régimen tributario: cómo boletea la profesional, para que "Mis ingresos" y el cierre
+-- CU-17 Régimen tributario: cómo boletea la profesional, para que "Mis ingresos" y el cierre
 -- muestren bruto, impuesto y lo que le queda.
 --
 -- Tres regímenes (fuentes del SII en docs/regimen-tributario.md):

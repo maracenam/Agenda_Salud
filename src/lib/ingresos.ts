@@ -90,7 +90,7 @@ export function mesVecino(mes: string, paso: number) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-// Régimen tributario (CU-16) ------------------------------------------------------
+// Régimen tributario (CU-17) ------------------------------------------------------
 export type Regimen = "honorarios" | "exento" | "afecto";
 export type TratamientoIva = "exento" | "afecto";
 
