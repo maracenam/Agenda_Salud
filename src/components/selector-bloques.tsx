@@ -20,6 +20,8 @@ type Props = {
   rutaBase: string;
   accion: (formData: FormData) => Promise<unknown>;
   ocultos: Record<string, string>;
+  /** Hora que viene marcada (inicio ISO), p. ej. al volver de Ingresar. */
+  elegida?: string;
   textoBoton?: string;
   conMotivo?: boolean;
   /** Ejemplo de motivo según la especialidad. */
@@ -30,7 +32,7 @@ type Props = {
   extra?: React.ReactNode;
 };
 
-export async function SelectorBloques({ supabase, servicioId, duracion, lugarId, horaLibre, formId, fecha, diasConHorario, rutaBase, accion, ocultos, textoBoton = "Confirmar reserva", conMotivo, ejemploMotivo = "Por ejemplo, primera consulta", etiquetaMotivo = "Motivo de consulta, si quieres contarlo", extra }: Props) {
+export async function SelectorBloques({ supabase, servicioId, duracion, lugarId, horaLibre, formId, fecha, diasConHorario, rutaBase, accion, ocultos, elegida, textoBoton = "Confirmar reserva", conMotivo, ejemploMotivo = "Por ejemplo, primera consulta", etiquetaMotivo = "Motivo de consulta, si quieres contarlo", extra }: Props) {
   const hoy = hoyChile();
   const dias = Array.from({ length: 21 }, (_, i) => sumarDias(hoy, i));
   const { data: bloques, error } = await cargarHoras(supabase, { servicioId, duracion, fecha, lugarId });
@@ -93,7 +95,7 @@ export async function SelectorBloques({ supabase, servicioId, duracion, lugarId,
                   {diasConHorario.includes(diaSemana(fecha)) ? "No quedan horas libres en tu horario este día." : "Este día no tienes horario de atención."} Escribe la hora que acordaste con tu paciente.
                 </p>
               )}
-              <ElegirHora bloques={lista.map((b) => ({ inicio: b.inicio, etiqueta: formatoHora(b.inicio) }))} horaLibre={horaLibre} />
+              <ElegirHora bloques={lista.map((b) => ({ inicio: b.inicio, etiqueta: formatoHora(b.inicio) }))} horaLibre={horaLibre} elegida={elegida} />
             </div>
           )}
         </fieldset>

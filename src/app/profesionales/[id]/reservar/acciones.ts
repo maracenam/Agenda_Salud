@@ -18,7 +18,8 @@ export async function reservar(formData: FormData) {
   const ruta = `/profesionales/${profesional}/reservar?servicio=${servicio}&fecha=${fecha}${esUuid(lugar) ? `&lugar=${lugar}` : ""}`;
 
   const sesion = await obtenerSesion();
-  if (!sesion) redirect(`/ingresar?siguiente=${encodeURIComponent(ruta)}`);
+  // Sin sesión, la hora elegida viaja en la ruta para que siga marcada al volver de Ingresar o Crear cuenta.
+  if (!sesion) redirect(`/ingresar?siguiente=${encodeURIComponent(inicio ? `${ruta}&hora=${encodeURIComponent(inicio)}` : ruta)}`);
   if (!inicio) return fallo("Elige una hora.");
 
   const { data, error } = await sesion.supabase.rpc("reservar_cita", {

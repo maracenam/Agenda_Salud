@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { direccionLugar } from "@/lib/lugares";
 import { Aviso, EstadoCita } from "@/components/aviso";
-import { cancelarCita } from "@/lib/acciones-citas";
+import { CancelarCita } from "@/components/cancelar-cita";
 import { fechaISO, formatoDia, formatoFecha, formatoFechaCorta, formatoHora, instanteActual } from "@/lib/fechas";
 import { requerirSesion } from "@/lib/sesion";
 
@@ -23,11 +23,7 @@ function Acciones({ c, ahora }: { c: Cita; ahora: number }) {
   return puedeCambiar ? (
     <div className="flex flex-wrap gap-2">
       <Link href={`/mis-citas/${c.id}/reprogramar`} className="btn-sec">Cambiar hora</Link>
-      <form action={cancelarCita}>
-        <input type="hidden" name="cita" value={c.id} />
-        <input type="hidden" name="volver" value="/mis-citas" />
-        <button className="btn-peligro">Cancelar</button>
-      </form>
+      <CancelarCita cita={c.id} volver="/mis-citas" aviso="¿Cancelar esta hora? No se puede deshacer y le avisamos a tu profesional." flotante={false} />
     </div>
   ) : (
     <p className="max-w-64 text-sm text-slate-600">
