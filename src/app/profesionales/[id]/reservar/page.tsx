@@ -106,6 +106,7 @@ export default async function Reservar({ params, searchParams }: PageProps<"/pro
               rutaBase={rutaBase}
               accion={reservar}
               ocultos={{ servicio: servicio.id, profesional: pro.id, fecha }}
+              elegida={typeof sp.hora === "string" ? sp.hora : undefined}
               conMotivo
               ejemploMotivo={moduloDe(pro.especialidad?.slug).ejemplos.motivo}
               extra={sesion && sesion.id !== pro.id ? <CampoPrevision valor={sesion.perfil.prevision} /> : null}

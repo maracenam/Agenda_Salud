@@ -19,10 +19,12 @@ type Props = {
   bloques: { inicio: string; etiqueta: string }[];
   /** Si viene, se ofrece "Otra hora" con avisos en vivo. */
   horaLibre?: ContextoHoraLibre;
+  /** Inicio que viene marcado; si ya no está libre, no se marca nada. */
+  elegida?: string;
 };
 
 /** Grilla de horas libres y, en el panel, la opción de escribir otra hora. */
-export function ElegirHora({ bloques, horaLibre }: Props) {
+export function ElegirHora({ bloques, horaLibre, elegida }: Props) {
   const [otra, setOtra] = useState(bloques.length === 0);
   const [hora, setHora] = useState("");
   const campo = useRef<HTMLInputElement>(null);
@@ -47,7 +49,7 @@ export function ElegirHora({ bloques, horaLibre }: Props) {
             key={b.inicio}
             className="cursor-pointer overflow-hidden rounded-full border-2 border-transparent bg-acento-claro py-3 text-center text-acento transition-colors hover:border-acento has-checked:-rotate-3 has-checked:border-tinta has-checked:bg-amarillo has-checked:text-tinta has-focus-visible:outline-3 has-focus-visible:outline-amarillo"
           >
-            <input type="radio" name="inicio" value={b.inicio} required className="sr-only" onChange={() => setOtra(false)} />
+            <input type="radio" name="inicio" value={b.inicio} required className="sr-only" defaultChecked={b.inicio === elegida} onChange={() => setOtra(false)} />
             <span className="cifra tablero-cifra text-lg" style={{ "--i": i } as React.CSSProperties}>{b.etiqueta}</span>
           </label>
         ))}

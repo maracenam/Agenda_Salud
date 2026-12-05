@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Aviso, EstadoCita } from "@/components/aviso";
-import { cancelarCita } from "@/lib/acciones-citas";
+import { CancelarCita } from "@/components/cancelar-cita";
 import { esFechaValida, fechaISO, formatoDia, formatoHora, hoyChile, inicioDiaChile, inicioSemana, minutosChile, sumarDias, instanteActual } from "@/lib/fechas";
 import { requerirProfesional } from "@/lib/sesion";
 import { marcarCita } from "./acciones";
@@ -306,11 +306,7 @@ export default async function Agenda({ searchParams }: PageProps<"/panel">) {
                   {elegida.estado === "confirmada" && new Date(elegida.inicio).getTime() >= ahora && (
                     <div className="grid grid-cols-2 gap-2">
                       <Link className="btn-sec" href={`/mis-citas/${elegida.id}/reprogramar?volver=/panel`}>Cambiar hora</Link>
-                      <form action={cancelarCita}>
-                        <input type="hidden" name="cita" value={elegida.id} />
-                        <input type="hidden" name="volver" value={aquí} />
-                        <button className="btn-peligro w-full border border-red-200">Cancelar</button>
-                      </form>
+                      <CancelarCita cita={elegida.id} volver={aquí} aviso="¿Cancelar esta hora? No se puede deshacer y le avisamos a tu paciente por email si tiene correo." claseBoton="w-full border border-red-200" />
                     </div>
                   )}
                 </div>

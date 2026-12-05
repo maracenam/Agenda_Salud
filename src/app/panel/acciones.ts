@@ -23,14 +23,17 @@ const num = (f: FormData, k: string) => {
 // Perfil profesional ------------------------------------------------------------
 export async function guardarPerfil(formData: FormData) {
   const { id, supabase } = await requerirProfesional();
-  const publicar = formData.get("publicado") === "on";
+  let publicar = formData.get("publicado") === "on";
+  let faltaParaPublicar = false;
   if (publicar) {
     const [{ count: nServ }, { count: nHor }] = await Promise.all([
       supabase.from("servicios").select("id", { count: "exact", head: true }).eq("profesional_id", id).eq("activo", true),
       supabase.from("horarios").select("id", { count: "exact", head: true }).eq("profesional_id", id),
     ]);
-    if (!nServ || !nHor) return fallo("Para publicar necesitas al menos una prestación activa y un horario de atención.");
+    // Sin prestación u horario no se publica, pero lo demás que escribió sí se guarda.
+    if (!nServ || !nHor) faltaParaPublicar = true;
   }
+  if (faltaParaPublicar) publicar = false;
   const especialidad = num(formData, "especialidad_id");
   const { error } = await supabase
     .from("profesionales")
@@ -61,6 +64,9 @@ export async function guardarPerfil(formData: FormData) {
     revalidatePath("/panel/ingresos");
   }
   revalidatePath("/panel", "layout");
+  if (faltaParaPublicar) {
+    return fallo("Guardamos tu perfil, pero aún no está publicado: para publicar necesitas al menos una prestación activa y un horario de atención.");
+  }
   volver("/panel/perfil", "ok", publicar ? "Perfil guardado. Tu página está publicada." : "Perfil guardado.");
 }
 
