@@ -8,17 +8,22 @@ import { regimenDe } from "@/lib/consulta-ingresos";
 import { REGIMENES } from "@/lib/ingresos";
 import { guardarPerfil } from "../acciones";
 import { Formulario } from "@/components/formulario";
+import { claveBorrador } from "@/lib/borrador";
+import type { Lugar } from "@/lib/lugares";
+import { LugaresPerfil } from "./lugares-perfil";
 
 export const metadata = { title: "Mi perfil profesional" };
 
 export default async function PerfilPro({ searchParams }: PageProps<"/panel/perfil">) {
   const sp = await searchParams;
   const { id, supabase, perfil } = await requerirProfesional();
-  const [{ data: pro }, especialidades, trib] = await Promise.all([
+  const [{ data: pro }, especialidades, trib, { data: lugaresBD }] = await Promise.all([
     supabase.from("profesionales").select("*").eq("id", id).single(),
     cargarEspecialidades(),
     regimenDe(supabase, id),
+    supabase.from("lugares").select("id, nombre, direccion, comuna, indicaciones, color").eq("profesional_id", id).eq("activo", true).order("creado_en").order("id"),
   ]);
+  const lugares = (lugaresBD ?? []) as Lugar[];
   const esp = especialidades.find((e) => e.id === pro?.especialidad_id);
   const modulo = moduloDe(esp?.slug);
   const iniciales = perfil.nombre.split(" ").filter(Boolean).slice(0, 2).map((x) => x[0]).join("").toUpperCase();
@@ -35,7 +40,7 @@ export default async function PerfilPro({ searchParams }: PageProps<"/panel/perf
       <Aviso error={sp.error} ok={sp.ok} />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <Formulario action={guardarPerfil} className="rounded-xl border border-slate-200 bg-white">
+        <Formulario action={guardarPerfil} borrador={claveBorrador("perfil", id)} className="rounded-xl border border-slate-200 bg-white">
           <div className="space-y-6 p-5 sm:p-6">
             <fieldset>
               <legend className="mb-3 font-bold text-marca-800">Cómo te presentas</legend>
@@ -75,13 +80,7 @@ export default async function PerfilPro({ searchParams }: PageProps<"/panel/perf
             <fieldset className="border-t border-slate-200 pt-5">
               <legend className="float-left mb-3 w-full font-bold text-marca-800">Dónde atiendes</legend>
               <div className="clear-both grid gap-4 sm:grid-cols-[2fr_1fr]">
-              <div className="rounded-lg bg-slate-50 px-4 py-3 text-[15px] sm:col-span-2">
-                <p className="text-slate-700">
-                  {pro?.direccion || pro?.comuna ? [pro?.direccion, pro?.comuna].filter(Boolean).join(", ") : "Aún no indicas la dirección."}
-                </p>
-                <Link href="/panel/horarios" className="enlace text-[15px]">Editar tus lugares de atención</Link>
-                <span className="text-sm text-slate-600"> · Si atiendes en más de un lugar, agrégalos ahí con sus horarios.</span>
-              </div>
+              <LugaresPerfil lugares={lugares} />
               <div>
                 <label className="etiqueta" htmlFor="telefono_consulta">Teléfono de la consulta <span className="font-normal text-slate-500">(opcional)</span></label>
                 <input className="campo" id="telefono_consulta" name="telefono_consulta" type="tel" maxLength={30} defaultValue={pro?.telefono_consulta ?? ""} placeholder="+56 2 2345 6789" aria-describedby="tel-ayuda" />
