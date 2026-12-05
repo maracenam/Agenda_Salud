@@ -389,7 +389,7 @@ export async function derivarPaciente(formData: FormData) {
   const derivacion = (data as { id: string }).id;
   await avisarDerivacion(supabase, derivacion);
   revalidatePath("/panel/derivaciones");
-  volver(ruta, "ok", "Derivación enviada. Avisamos por email a la paciente y a tu colega.");
+  volver(ruta, "ok", resumen ? "Derivación enviada. Tu colega verá el resumen cuando la paciente lo autorice." : "Derivación enviada. Avisamos por email a la paciente y a tu colega.");
 }
 
 export async function responderDerivacion(formData: FormData) {

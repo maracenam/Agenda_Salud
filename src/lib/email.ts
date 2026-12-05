@@ -193,6 +193,7 @@ export type { CitaAviso };
 type DerivacionAviso = {
   id: string;
   motivo: string;
+  con_resumen?: boolean;
   paciente: { nombre: string; email: string | null } | null;
   de: { nombre: string } | null;
   a: { id: string; nombre: string; especialidad: { nombre: string } | null; perfil: { email: string | null } | null } | null;
@@ -213,7 +214,7 @@ export async function avisarDerivacion(supabase: SupabaseClient, derivacionId: s
     const { data } = await cliente
       .from("derivaciones")
       .select(
-        "id, motivo, paciente:perfiles!derivaciones_paciente_id_fkey(nombre, email), de:profesionales!derivaciones_de_profesional_fkey(nombre), a:profesionales!derivaciones_a_profesional_fkey(id, nombre, especialidad:especialidades(nombre), perfil:perfiles!profesionales_id_fkey(email))",
+        "id, motivo, con_resumen, paciente:perfiles!derivaciones_paciente_id_fkey(nombre, email), de:profesionales!derivaciones_de_profesional_fkey(nombre), a:profesionales!derivaciones_a_profesional_fkey(id, nombre, especialidad:especialidades(nombre), perfil:perfiles!profesionales_id_fkey(email))",
       )
       .eq("id", derivacionId)
       .single();
@@ -242,7 +243,10 @@ export function correosDerivacion(d: DerivacionAviso): Email[] {
       asunto: `${limpiarAsunto(de)} te derivó a ${limpiarAsunto(a)}`,
       html: plantilla(
         "Te derivaron a una colega",
-        `<p>Hola ${esc(pac)},</p><p>${esc(de)} te recomienda atenderte con <b>${esc(a)}</b>${esp ? ` (${esc(esp)})` : ""}.</p><p>Motivo: ${esc(d.motivo)}</p>`,
+        `<p>Hola ${esc(pac)},</p><p>${esc(de)} te recomienda atenderte con <b>${esc(a)}</b>${esp ? ` (${esc(esp)})` : ""}.</p><p>Motivo: ${esc(d.motivo)}</p>` +
+          (d.con_resumen
+            ? `<p>También preparó un resumen de tu ficha para tu nueva profesional. Ella lo verá solo si tú lo autorizas en <a href="${SITIO}/mis-citas">Mis citas</a>.</p>`
+            : ""),
         { texto: "Reservar hora", url: `${SITIO}/profesionales/${d.a?.id ?? ""}` },
       ),
     });
@@ -258,3 +262,26 @@ export function correosDerivacion(d: DerivacionAviso): Email[] {
   return lista;
 }
 export type { DerivacionAviso };
+
+/** Ley 20.584: invitación a un tercero que la paciente autorizó a ver su ficha. */
+export function correoAutorizacion(d: { para: string; nombre: string; paciente: string; token: string; alcance: string | null }): Email {
+  const url = `${SITIO}/fichas/aceptar?t=${d.token}`;
+  return {
+    para: d.para,
+    asunto: limpiarAsunto(`${d.paciente} te autorizó a ver su ficha clínica`),
+    html: plantilla(
+      "Te autorizaron a ver una ficha clínica",
+      `<p>Hola ${esc(d.nombre)},</p><p><b>${esc(d.paciente)}</b> te autorizó a ver ${d.alcance ? `su ficha clínica con ${esc(d.alcance)}` : "sus fichas clínicas"} en Agenda Salud.</p>` +
+        `<p>Para aceptar, entra o crea tu cuenta con este mismo correo. El enlace vence en 14 días y solo sirve una vez.</p>` +
+        `<p style="color:#6b6070;font-size:14px">Es información reservada (Ley 20.584): úsala solo para el fin con que te la compartieron. Cada vez que abras la ficha queda registrado y ${esc(d.paciente)} puede quitarte el permiso cuando quiera.</p>`,
+      { texto: "Aceptar y ver la ficha", url },
+    ),
+  };
+}
+
+export function avisarAutorizacion(d: Parameters<typeof correoAutorizacion>[0]) {
+  after(async () => {
+    const r = await enviar(correoAutorizacion(d));
+    if (!r.ok) console.error(`Email de autorización a ${d.para} falló: ${r.error}`);
+  });
+}

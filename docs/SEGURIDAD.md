@@ -73,3 +73,16 @@ Contra la base sin la migración de endurecimiento, 8 de los ataques del pentest
 - Una franja o cita solo puede apuntar a un lugar de la misma profesional (FK compuesta `(lugar_id, profesional_id)`), aunque la escritura llegue directo por la API.
 - No se archiva un lugar con franjas, con citas próximas ni el último activo.
 - Funciones internas (`lugar_principal` y los triggers) sin `EXECUTE` para `anon` ni `authenticated`. Pentest: IDOR sobre lugares ajenos, franjas y citas en lugares ajenos, y lugares archivados.
+
+## Ley 20.584: acceso a la ficha clínica (5-dic-2026)
+
+Revisión de quién accede a fichas y atenciones:
+
+- **H-L1 (corregido):** la paciente titular no podía ver su propia ficha ni su historial, aunque la ley le da ese derecho. Ahora la lee en `/fichas` (solo lectura).
+- **Profesional tratante:** sigue siendo la única que lee y escribe por la API (`fichas`, `atenciones`, `fichas_versiones` con RLS por `profesional_id`). Otra profesional no ve nada.
+- **Tercero autorizado:** la paciente lo invita por correo (`autorizar_tercero`). El enlace trae un token de 256 bits que solo se guarda como hash SHA-256, vence en 14 días, sirve una vez y solo desde una cuenta con el correo invitado (`aceptar_autorizacion`). La paciente lo revoca cuando quiere (`revocar_autorizacion`) y el acceso se corta de inmediato.
+- **Sin lectura sin huella:** la titular y el tercero no tienen políticas sobre `fichas` ni `atenciones`. Leen solo con `abrir_ficha()`, que comprueba el permiso y escribe en `auditoria` en la misma transacción.
+- **Registro de accesos:** `accesos_ficha()` muestra a la paciente todo lo hecho con sus fichas y permisos, y a la profesional los accesos a la ficha que ella lleva (incluidos los de la paciente y terceros).
+- **H-L2 (corregido, decisión de Matías):** el resumen clínico de una derivación lo veía la colega sin permiso de la paciente. Ahora la columna `resumen` no se lee por la API; `resumen_derivacion()` la entrega a la colega solo si la paciente la autorizó (`responder_resumen_derivacion`), y cada lectura queda en la bitácora. Si la paciente no lo comparte, el resumen se borra de la derivación.
+
+Pruebas: `supabase/tests/ley20584_acceso_ficha.sql` (40), `tests/unit/ley20584_accesos.test.ts`, dos ataques nuevos en `tests/seguridad/pentest.test.ts` y `tests/e2e/ley20584.spec.ts`.

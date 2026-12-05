@@ -29,3 +29,17 @@ export async function reprogramarCita(formData: FormData) {
   revalidatePath(destino.split("?")[0]);
   volver(destino, "ok", "La cita cambió de hora y avisamos por email.");
 }
+
+/** Ley 20.584: la paciente decide si la colega a quien la derivaron ve el resumen clínico. */
+export async function responderResumen(formData: FormData) {
+  const { supabase } = await requerirSesion();
+  const derivacion = String(formData.get("derivacion") ?? "");
+  const autorizar = formData.get("respuesta") === "autorizar";
+  const { error } = await supabase.rpc("responder_resumen_derivacion", {
+    p_derivacion: /^[0-9a-f-]{36}$/i.test(derivacion) ? derivacion : null,
+    p_autorizar: autorizar,
+  });
+  if (error) volver("/mis-citas", "error", mensajeError(error));
+  revalidatePath("/mis-citas");
+  volver("/mis-citas", "ok", autorizar ? "Listo. Tu nueva profesional ya puede ver el resumen." : "Listo. El resumen no se compartió y se borró de la derivación.");
+}

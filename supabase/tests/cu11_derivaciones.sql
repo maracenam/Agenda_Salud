@@ -24,7 +24,7 @@ select throws_ok(format($$ insert into derivaciones (de_profesional, a_profesion
 
 select pg_temp.como(:'nut');
 select is((select count(*)::int from derivaciones where estado = 'pendiente'), 1, 'la nutricionista ve la derivación recibida');
-select is((select resumen from derivaciones), 'G1P0, 24 semanas', 'con el resumen clínico compartido');
+select is(resumen_derivacion((select id from derivaciones limit 1)), null, 'sin el resumen clínico hasta que la paciente lo autorice (Ley 20.584)');
 select is((select count(*)::int from perfiles where id = :'ana'), 1, 'y los datos de contacto de la paciente');
 select lives_ok($$ select responder_derivacion((select id from derivaciones limit 1), true) $$, 'la acepta');
 
