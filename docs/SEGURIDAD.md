@@ -83,6 +83,6 @@ Revisión de quién accede a fichas y atenciones:
 - **Tercero autorizado:** la paciente lo invita por correo (`autorizar_tercero`). El enlace trae un token de 256 bits que solo se guarda como hash SHA-256, vence en 14 días, sirve una vez y solo desde una cuenta con el correo invitado (`aceptar_autorizacion`). La paciente lo revoca cuando quiere (`revocar_autorizacion`) y el acceso se corta de inmediato.
 - **Sin lectura sin huella:** la titular y el tercero no tienen políticas sobre `fichas` ni `atenciones`. Leen solo con `abrir_ficha()`, que comprueba el permiso y escribe en `auditoria` en la misma transacción.
 - **Registro de accesos:** `accesos_ficha()` muestra a la paciente todo lo hecho con sus fichas y permisos, y a la profesional los accesos a la ficha que ella lleva (incluidos los de la paciente y terceros).
-- **Pendiente de decisión:** al derivar, la profesional puede compartir un resumen clínico con su colega sin permiso explícito de la paciente.
+- **H-L2 (corregido, decisión de Matías):** el resumen clínico de una derivación lo veía la colega sin permiso de la paciente. Ahora la columna `resumen` no se lee por la API; `resumen_derivacion()` la entrega a la colega solo si la paciente la autorizó (`responder_resumen_derivacion`), y cada lectura queda en la bitácora. Si la paciente no lo comparte, el resumen se borra de la derivación.
 
-Pruebas: `supabase/tests/ley20584_acceso_ficha.sql` (29), `tests/unit/ley20584_accesos.test.ts`, dos ataques nuevos en `tests/seguridad/pentest.test.ts` y `tests/e2e/ley20584.spec.ts`.
+Pruebas: `supabase/tests/ley20584_acceso_ficha.sql` (40), `tests/unit/ley20584_accesos.test.ts`, dos ataques nuevos en `tests/seguridad/pentest.test.ts` y `tests/e2e/ley20584.spec.ts`.

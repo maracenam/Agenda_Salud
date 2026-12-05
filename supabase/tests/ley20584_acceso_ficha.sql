@@ -2,7 +2,7 @@
 -- un tercero que ella autorice. Cada apertura queda registrada.
 begin;
 \ir _ayuda.psql
-select plan(29);
+select plan(40);
 
 select pg_temp.profesional_lista('mat@t.cl') as mat \gset
 select pg_temp.profesional_lista('psi@t.cl', 'psicologia') as psi \gset
@@ -81,6 +81,32 @@ select ok(exists (select 1 from accesos_ficha() where accion = 'autorizar' and d
 select lives_ok(format('select revocar_autorizacion(%L)', (select id from autorizaciones_ficha)), 'la paciente quita el permiso');
 select pg_temp.como(:'carla');
 select throws_ok(format('select abrir_ficha(%L)', :'ficha_mat'), 'P0001', 'Ficha no encontrada', 'y el tercero pierde el acceso de inmediato');
+
+-- Resumen de derivación (Ley 20.584): la colega lo ve solo con permiso de la paciente -------
+select pg_temp.como_admin();
+select pg_temp.profesional_lista('nut@t.cl', 'nutricion') as nut \gset
+select pg_temp.como(:'mat');
+select (derivar_paciente(:'ana', :'nut', 'Diabetes gestacional', 'G1P0, 14 semanas')).id as der \gset
+select pg_temp.como(:'nut');
+select throws_ok($$ select resumen from derivaciones $$, '42501', null, 'el texto del resumen no se lee por la API');
+select is((select con_resumen from derivaciones), true, 'la colega sabe que hay un resumen');
+select is(resumen_derivacion(:'der'), null, 'pero no lo ve sin permiso de la paciente');
+select throws_ok(format('select responder_resumen_derivacion(%L, true)', :'der'), 'P0001', 'Derivación no encontrada', 'ni puede autorizárselo ella misma');
+select pg_temp.como(:'ana');
+select is(resumen_derivacion(:'der'), 'G1P0, 14 semanas', 'la paciente lee el resumen antes de decidir');
+select lives_ok(format('select responder_resumen_derivacion(%L, true)', :'der'), 'la paciente lo autoriza');
+select pg_temp.como(:'nut');
+select is(resumen_derivacion(:'der'), 'G1P0, 14 semanas', 'ahora la colega lo ve');
+select pg_temp.como(:'mat');
+select ok(exists (select 1 from accesos_ficha(:'ana') where accion = 'lectura_resumen' and como = 'colega'), 'quien derivó ve en el registro que la colega leyó el resumen');
+select pg_temp.como(:'ana');
+select ok(exists (select 1 from accesos_ficha() where accion = 'autorizar_resumen'), 'y la paciente ve su permiso en el registro');
+select pg_temp.como(:'mat');
+select (derivar_paciente(:'ana', :'psi', 'Ansiedad', 'Resumen privado')).id as der2 \gset
+select pg_temp.como(:'ana');
+select lives_ok(format('select responder_resumen_derivacion(%L, false)', :'der2'), 'la paciente puede no compartirlo');
+select pg_temp.como(:'psi');
+select is(resumen_derivacion(:'der2'), null, 'y la colega nunca lo ve');
 
 select * from finish();
 rollback;

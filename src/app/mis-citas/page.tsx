@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { direccionLugar } from "@/lib/lugares";
 import { Aviso, EstadoCita } from "@/components/aviso";
-import { cancelarCita } from "@/lib/acciones-citas";
+import { cancelarCita, responderResumen } from "@/lib/acciones-citas";
 import { fechaISO, formatoDia, formatoFecha, formatoFechaCorta, formatoHora, instanteActual } from "@/lib/fechas";
 import { requerirSesion } from "@/lib/sesion";
 
@@ -54,6 +54,21 @@ export default async function MisCitas({ searchParams }: PageProps<"/mis-citas">
     .neq("estado", "rechazada")
     .order("creado_en", { ascending: false })
     .limit(10);
+  // Ley 20.584: resúmenes clínicos que esperan su permiso para que la colega los vea.
+  const { data: pend } = await supabase
+    .from("derivaciones")
+    .select("id, de:profesionales!derivaciones_de_profesional_fkey(nombre), a:profesionales!derivaciones_a_profesional_fkey(nombre, especialidad:especialidades(nombre))")
+    .eq("paciente_id", id)
+    .eq("con_resumen", true)
+    .is("resumen_autorizado_en", null)
+    .is("resumen_rechazado_en", null)
+    .order("creado_en", { ascending: false })
+    .limit(10);
+  const porAutorizar = await Promise.all(
+    ((pend ?? []) as unknown as { id: string; de: { nombre: string } | null; a: { nombre: string; especialidad: { nombre: string } | null } | null }[]).map(
+      async (d) => ({ ...d, resumen: (await supabase.rpc("resumen_derivacion", { p_derivacion: d.id })).data as string | null }),
+    ),
+  );
   const conCita = new Set(citas.filter((c) => c.estado !== "cancelada").map((c) => c.profesional?.id));
   const derivaciones = ((derivs ?? []) as unknown as {
     id: string; motivo: string; a_profesional: string; de: { nombre: string } | null; a: { nombre: string; especialidad: { nombre: string } | null } | null;
@@ -75,6 +90,21 @@ export default async function MisCitas({ searchParams }: PageProps<"/mis-citas">
         <Link href="/profesionales" className="btn-sec">Reservar otra hora</Link>
       </div>
       <Aviso error={sp.error} ok={sp.ok} />
+
+      {porAutorizar.map((d) => (
+        <section key={d.id} aria-labelledby={`resumen-${d.id}`} className="rounded-xl border border-marca-200 bg-white p-5">
+          <h2 id={`resumen-${d.id}`} className="subtitulo">¿Compartes este resumen con {d.a?.nombre}?</h2>
+          <p className="mt-1 text-[15px] text-slate-600">
+            {d.de?.nombre} te derivó a {d.a?.nombre}{d.a?.especialidad ? ` (${d.a.especialidad.nombre})` : ""} y preparó este resumen de tu ficha. Tu ficha es reservada: tu nueva profesional lo verá solo si tú lo autorizas.
+          </p>
+          {d.resumen && <p className="mt-3 rounded-lg bg-slate-50 px-4 py-3 text-[15px] whitespace-pre-line text-slate-700">{d.resumen}</p>}
+          <form action={responderResumen} className="mt-4 flex flex-wrap gap-2">
+            <input type="hidden" name="derivacion" value={d.id} />
+            <button name="respuesta" value="autorizar" className="btn">Sí, que lo vea</button>
+            <button name="respuesta" value="rechazar" className="btn-sec">No compartir</button>
+          </form>
+        </section>
+      ))}
 
       {derivaciones.length > 0 && (
         <section aria-labelledby="derivaciones" className="rounded-xl border border-marca-200 bg-marca-50 p-5">

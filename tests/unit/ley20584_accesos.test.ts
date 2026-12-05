@@ -7,12 +7,15 @@ describe("Ley 20.584: registro de accesos", () => {
     expect(describirAcceso({ accion: "registro_atencion", detalle: null })).toBe("Registró una atención");
     expect(describirAcceso({ accion: "autorizar", detalle: "Carla" })).toBe("Dio permiso a Carla");
     expect(describirAcceso({ accion: "revocar", detalle: "Carla" })).toBe("Quitó el permiso a Carla");
+    expect(describirAcceso({ accion: "autorizar_resumen", detalle: "Nora Núñez" })).toBe("Dejó ver el resumen de derivación a Nora Núñez");
+    expect(describirAcceso({ accion: "lectura_resumen", detalle: null })).toBe("Leyó el resumen de derivación");
   });
 
   it("muestra 'Tú' cuando quien mira es quien accedió, y en calidad de qué", () => {
     expect(quienAccedio({ actor_id: "a", actor_nombre: "Ana", como: "titular" }, "a")).toEqual({ nombre: "Tú", calidad: "Paciente" });
     expect(quienAccedio({ actor_id: "c", actor_nombre: "Carla", como: "tercero" }, "a")).toEqual({ nombre: "Carla", calidad: "Persona autorizada" });
     expect(quienAccedio({ actor_id: "m", actor_nombre: "Marta", como: "profesional" }, "a").calidad).toBe("Profesional tratante");
+    expect(quienAccedio({ actor_id: "n", actor_nombre: "Nora", como: "colega" }, "a").calidad).toBe("Colega a quien te derivaron");
   });
 });
 

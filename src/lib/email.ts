@@ -193,6 +193,7 @@ export type { CitaAviso };
 type DerivacionAviso = {
   id: string;
   motivo: string;
+  con_resumen?: boolean;
   paciente: { nombre: string; email: string | null } | null;
   de: { nombre: string } | null;
   a: { id: string; nombre: string; especialidad: { nombre: string } | null; perfil: { email: string | null } | null } | null;
@@ -213,7 +214,7 @@ export async function avisarDerivacion(supabase: SupabaseClient, derivacionId: s
     const { data } = await cliente
       .from("derivaciones")
       .select(
-        "id, motivo, paciente:perfiles!derivaciones_paciente_id_fkey(nombre, email), de:profesionales!derivaciones_de_profesional_fkey(nombre), a:profesionales!derivaciones_a_profesional_fkey(id, nombre, especialidad:especialidades(nombre), perfil:perfiles!profesionales_id_fkey(email))",
+        "id, motivo, con_resumen, paciente:perfiles!derivaciones_paciente_id_fkey(nombre, email), de:profesionales!derivaciones_de_profesional_fkey(nombre), a:profesionales!derivaciones_a_profesional_fkey(id, nombre, especialidad:especialidades(nombre), perfil:perfiles!profesionales_id_fkey(email))",
       )
       .eq("id", derivacionId)
       .single();
@@ -242,7 +243,10 @@ export function correosDerivacion(d: DerivacionAviso): Email[] {
       asunto: `${limpiarAsunto(de)} te derivó a ${limpiarAsunto(a)}`,
       html: plantilla(
         "Te derivaron a una colega",
-        `<p>Hola ${esc(pac)},</p><p>${esc(de)} te recomienda atenderte con <b>${esc(a)}</b>${esp ? ` (${esc(esp)})` : ""}.</p><p>Motivo: ${esc(d.motivo)}</p>`,
+        `<p>Hola ${esc(pac)},</p><p>${esc(de)} te recomienda atenderte con <b>${esc(a)}</b>${esp ? ` (${esc(esp)})` : ""}.</p><p>Motivo: ${esc(d.motivo)}</p>` +
+          (d.con_resumen
+            ? `<p>También preparó un resumen de tu ficha para tu nueva profesional. Ella lo verá solo si tú lo autorizas en <a href="${SITIO}/mis-citas">Mis citas</a>.</p>`
+            : ""),
         { texto: "Reservar hora", url: `${SITIO}/profesionales/${d.a?.id ?? ""}` },
       ),
     });

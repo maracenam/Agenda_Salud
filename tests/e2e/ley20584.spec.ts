@@ -114,3 +114,42 @@ test("la paciente lee su ficha, autoriza a un tercero y le quita el permiso", as
   const r = await page.goto(urlTercero);
   expect(r?.status()).toBe(404);
 });
+
+test("la colega ve el resumen de la derivación solo si la paciente lo autoriza", async ({ page }, info) => {
+  const ancho = info.project.name === "celular" ? "390" : "1440";
+  const mat = await profesionalLista("matroneria", "Camila Soto Fuentes");
+  const nut = await profesionalLista("nutricion", "Nora Núñez Parra");
+  const pac = await crearCuenta({ rol: "paciente", nombre: "Valentina Rojas Díaz" });
+  await pac.c.rpc("reservar_cita", { p_servicio: mat.servicio, p_inicio: lunes(9).iso });
+  await mat.c.rpc("derivar_paciente", {
+    p_paciente: pac.id, p_a_profesional: nut.id, p_motivo: "Diabetes gestacional",
+    p_resumen: "Embarazo de 24 semanas. PTGO alterada (glicemia 2 h: 165 mg/dl).\nAlergias: Penicilina",
+  });
+
+  // La colega no ve el resumen todavía.
+  await ingresar(page, nut.email);
+  await page.goto("/panel/derivaciones");
+  await expect(page.getByText("Lo verás cuando la paciente lo autorice")).toBeVisible();
+  await expect(page.getByText("PTGO alterada")).toHaveCount(0);
+
+  // La paciente lo lee y lo autoriza desde Mis citas.
+  await ingresar(page, pac.email);
+  await page.goto("/mis-citas");
+  await expect(page.getByRole("heading", { name: "¿Compartes este resumen con Nora Núñez Parra?" })).toBeVisible();
+  await expect(page.getByText("PTGO alterada")).toBeVisible();
+  await sinViolaciones(page);
+  await captura(page, "autorizar-resumen", ancho);
+  await page.getByRole("button", { name: "Sí, que lo vea" }).click();
+  await expect(page.getByText("Tu nueva profesional ya puede ver el resumen")).toBeVisible();
+
+  // Ahora la colega lo ve, y la lectura queda en el registro de la paciente.
+  await ingresar(page, nut.email);
+  await page.goto("/panel/derivaciones");
+  await expect(page.getByText("Resumen clínico, autorizado por la paciente")).toBeVisible();
+  await expect(page.getByText("PTGO alterada")).toBeVisible();
+  await sinViolaciones(page);
+  await captura(page, "derivacion-con-resumen", ancho);
+  await ingresar(page, pac.email);
+  await page.goto("/fichas");
+  await expect(page.locator("ol[aria-label='Registro de accesos']")).toContainText("Leyó el resumen de derivación");
+});

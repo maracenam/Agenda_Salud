@@ -314,14 +314,14 @@ export default async function FichaPaciente({ params, searchParams }: PageProps<
               </div>
               <label className="flex items-start gap-3 text-[15px]">
                 <input type="checkbox" name="compartir" className="mt-1 size-4 accent-marca-700" />
-                <span>Compartir un resumen clínico con mi colega</span>
+                <span>Compartir un resumen clínico con mi colega <span className="block text-sm text-slate-600">Tu colega lo verá solo si la paciente lo autoriza (Ley 20.584).</span></span>
               </label>
               <div>
                 <label className="etiqueta" htmlFor="resumen">Resumen <span className="font-normal text-slate-500">(solo se envía si marcas la casilla)</span></label>
                 <textarea className="campo" id="resumen" name="resumen" rows={3} maxLength={4000} defaultValue={[f?.diagnostico, alergias ? `Alergias: ${alergias}` : null].filter(Boolean).join("\n")} />
               </div>
               <button className="btn w-full">Enviar derivación</button>
-              <p className="text-sm text-slate-600">La paciente recibe un email con el enlace para reservar con tu colega.</p>
+              <p className="text-sm text-slate-600">La paciente recibe un email con el enlace para reservar con tu colega y, si compartes un resumen, para autorizarlo.</p>
             </Formulario>
           </details>
 

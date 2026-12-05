@@ -10,7 +10,9 @@ export const metadata = { title: "Derivaciones" };
 type Derivacion = {
   id: string;
   motivo: string;
-  resumen: string | null;
+  con_resumen: boolean;
+  resumen_autorizado_en: string | null;
+  resumen_rechazado_en: string | null;
   estado: "pendiente" | "aceptada" | "rechazada";
   creado_en: string;
   de_profesional: string;
@@ -32,20 +34,31 @@ export default async function Derivaciones({ searchParams }: PageProps<"/panel/d
   const { data } = await supabase
     .from("derivaciones")
     .select(
-      "id, motivo, resumen, estado, creado_en, de_profesional, a_profesional, paciente:perfiles!derivaciones_paciente_id_fkey(id, nombre, email, telefono), de:profesionales!derivaciones_de_profesional_fkey(nombre, especialidad:especialidades(nombre)), a:profesionales!derivaciones_a_profesional_fkey(nombre, especialidad:especialidades(nombre))",
+      "id, motivo, con_resumen, resumen_autorizado_en, resumen_rechazado_en, estado, creado_en, de_profesional, a_profesional, paciente:perfiles!derivaciones_paciente_id_fkey(id, nombre, email, telefono), de:profesionales!derivaciones_de_profesional_fkey(nombre, especialidad:especialidades(nombre)), a:profesionales!derivaciones_a_profesional_fkey(nombre, especialidad:especialidades(nombre))",
     )
     .order("creado_en", { ascending: false })
     .limit(200);
   const todas = (data ?? []) as unknown as Derivacion[];
   const recibidas = todas.filter((d) => d.a_profesional === id);
   const enviadas = todas.filter((d) => d.de_profesional === id);
+  // Ley 20.584: el texto del resumen se pide aparte. La colega lo recibe solo con permiso de la
+  // paciente, y cada lectura queda en la bitácora.
+  const resumenes = new Map(
+    await Promise.all(
+      recibidas
+        .filter((d) => d.con_resumen && d.resumen_autorizado_en)
+        .map(async (d) => [d.id, (await supabase.rpc("resumen_derivacion", { p_derivacion: d.id })).data as string | null] as const),
+    ),
+  );
+  const estadoResumen = (d: Derivacion) =>
+    d.resumen_rechazado_en ? "La paciente no compartió el resumen" : !d.con_resumen ? null : d.resumen_autorizado_en ? "Resumen autorizado por la paciente" : "Resumen esperando el permiso de la paciente";
 
   return (
     <div className="space-y-8">
       <div>
         <h1 className="titulo">Derivaciones</h1>
         <p className="mt-1 max-w-[62ch] text-[15px] text-slate-600">
-          Deriva pacientes a colegas de otras especialidades desde su ficha. Quien recibe ve el motivo y, si lo compartiste, un resumen clínico.
+          Deriva pacientes a colegas de otras especialidades desde su ficha. Quien recibe ve el motivo. Si compartes un resumen clínico, lo ve solo cuando la paciente lo autoriza.
         </p>
       </div>
       <Aviso error={sp.error} ok={sp.ok} />
@@ -69,7 +82,14 @@ export default async function Derivaciones({ searchParams }: PageProps<"/panel/d
                       De {d.de?.nombre}{d.de?.especialidad ? ` (${d.de.especialidad.nombre})` : ""}, el {formatoFechaCorta(d.creado_en)}
                     </p>
                     <p className="text-[15px]"><span className="font-semibold">Motivo:</span> {d.motivo}</p>
-                    {d.resumen && <p className="rounded-lg bg-slate-50 px-3 py-2 text-[15px] whitespace-pre-line text-slate-700">{d.resumen}</p>}
+                    {resumenes.get(d.id) ? (
+                      <div className="rounded-lg bg-slate-50 px-3 py-2 text-[15px]">
+                        <p className="text-sm font-semibold text-slate-600">Resumen clínico, autorizado por la paciente</p>
+                        <p className="whitespace-pre-line text-slate-700">{resumenes.get(d.id)}</p>
+                      </div>
+                    ) : d.con_resumen ? (
+                      <p className="rounded-lg border border-dashed border-slate-300 px-3 py-2 text-sm text-slate-600">Hay un resumen clínico. Lo verás cuando la paciente lo autorice.</p>
+                    ) : null}
                     <p className="flex flex-wrap gap-x-4 text-[15px] text-slate-600">
                       {d.paciente?.telefono && <a className="enlace" href={`tel:${d.paciente.telefono.replace(/\s/g, "")}`}>{d.paciente.telefono}</a>}
                       {d.paciente?.email && <a className="enlace" href={`mailto:${d.paciente.email}`}>{d.paciente.email}</a>}
@@ -105,6 +125,7 @@ export default async function Derivaciones({ searchParams }: PageProps<"/panel/d
                     {d.a?.especialidad ? <span className="font-normal text-slate-600"> ({d.a.especialidad.nombre})</span> : null}
                   </p>
                   <p className="truncate text-sm text-slate-600">{formatoFechaCorta(d.creado_en)}: {d.motivo}</p>
+                  {estadoResumen(d) && <p className="text-sm text-slate-600">{estadoResumen(d)}</p>}
                 </div>
                 <span className={`rounded-full px-2.5 py-0.5 text-sm font-semibold ${ESTADO[d.estado].c}`}>{ESTADO[d.estado].t}</span>
               </li>

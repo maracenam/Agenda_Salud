@@ -3,8 +3,11 @@
  * Funciones puras para mostrar lo que devuelven accesos_ficha() y fichas_visibles().
  */
 
-export type Como = "profesional" | "titular" | "tercero";
-export type Accion = "lectura" | "creacion" | "edicion" | "registro_atencion" | "autorizar" | "aceptar" | "revocar";
+export type Como = "profesional" | "titular" | "tercero" | "colega";
+export type Accion =
+  | "lectura" | "creacion" | "edicion" | "registro_atencion"
+  | "autorizar" | "aceptar" | "revocar"
+  | "lectura_resumen" | "autorizar_resumen" | "rechazar_resumen";
 
 export type Acceso = {
   en: string;
@@ -26,18 +29,26 @@ const VERBOS: Record<Accion, string> = {
   autorizar: "Dio permiso",
   aceptar: "Aceptó el permiso",
   revocar: "Quitó el permiso",
+  lectura_resumen: "Leyó el resumen de derivación",
+  autorizar_resumen: "Dejó ver el resumen de derivación",
+  rechazar_resumen: "No compartió el resumen de derivación",
 };
+
+/** Acciones sobre permisos: no se refieren a una ficha en particular. */
+export const SOBRE_PERMISOS: Accion[] = ["autorizar", "aceptar", "revocar", "autorizar_resumen", "rechazar_resumen"];
 
 const CALIDAD: Record<Como, string> = {
   profesional: "Profesional tratante",
   titular: "Paciente",
   tercero: "Persona autorizada",
+  colega: "Colega a quien te derivaron",
 };
 
 /** Qué pasó, en palabras de la paciente. */
 export function describirAcceso(a: Pick<Acceso, "accion" | "detalle">): string {
   const verbo = VERBOS[a.accion] ?? "Acceso";
-  if ((a.accion === "autorizar" || a.accion === "revocar") && a.detalle) return `${verbo} a ${a.detalle}`;
+  if ((a.accion === "autorizar" || a.accion === "revocar" || a.accion === "autorizar_resumen" || a.accion === "rechazar_resumen") && a.detalle)
+    return `${verbo} a ${a.detalle}`;
   return verbo;
 }
 
@@ -47,7 +58,7 @@ export function quienAccedio(a: Pick<Acceso, "actor_id" | "actor_nombre" | "como
 }
 
 /** Un acceso de alguien distinto de la profesional tratante y la titular merece destacarse. */
-export const esDeTercero = (a: Pick<Acceso, "como">) => a.como === "tercero";
+export const esDeTercero = (a: Pick<Acceso, "como">) => a.como === "tercero" || a.como === "colega";
 
 export type Autorizacion = {
   id: string;

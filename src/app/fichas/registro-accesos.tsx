@@ -1,4 +1,4 @@
-import { describirAcceso, esDeTercero, quienAccedio, type Acceso } from "@/lib/accesos";
+import { describirAcceso, esDeTercero, quienAccedio, SOBRE_PERMISOS, type Acceso } from "@/lib/accesos";
 import { formatoFechaCorta, formatoHora } from "@/lib/fechas";
 
 /** Ley 20.584: quién abrió o escribió la ficha, cuándo y en calidad de qué. */
@@ -19,7 +19,7 @@ export function RegistroAccesos({ accesos, yo, conFicha = true, vacio }: { acces
               </p>
               <p className="text-slate-700">
                 {describirAcceso(a)}
-                {conFicha && a.profesional_nombre && a.accion !== "autorizar" && a.accion !== "revocar" && a.accion !== "aceptar" && (
+                {conFicha && a.profesional_nombre && !SOBRE_PERMISOS.includes(a.accion) && (
                   <span className="text-slate-600"> de {a.profesional_nombre}</span>
                 )}
               </p>

@@ -4,7 +4,8 @@
 --
 -- 1. La paciente titular puede ver su ficha y su historial de atenciones (solo lectura).
 -- 2. La paciente autoriza a un tercero con invitación por correo, y puede revocarla.
--- 3. Cada apertura queda en la bitácora (auditoria) con quién, cuándo, qué ficha y en
+-- 3. El resumen clínico de una derivación lo ve la colega solo si la paciente lo autoriza.
+-- 4. Cada apertura queda en la bitácora (auditoria) con quién, cuándo, qué ficha y en
 --    calidad de qué (profesional, titular o tercero). La paciente y la profesional la ven.
 --
 -- Nadie lee fichas ajenas por la API: la paciente y el tercero no tienen políticas sobre
@@ -237,6 +238,67 @@ $$;
 revoke execute on function public.revocar_autorizacion(uuid) from anon, public;
 grant execute on function public.revocar_autorizacion(uuid) to authenticated;
 
+-- Resumen clínico de una derivación -----------------------------------------------------
+-- La colega que recibe la derivación aún no atiende a la paciente: ve el resumen solo
+-- cuando la paciente lo autoriza. Las derivaciones ya enviadas quedan sin autorizar.
+alter table public.derivaciones
+  add column con_resumen boolean generated always as (resumen is not null) stored,
+  add column resumen_autorizado_en timestamptz,
+  add column resumen_rechazado_en timestamptz;
+-- El texto del resumen ya no se lee por la API: solo con resumen_derivacion().
+revoke all on public.derivaciones from anon, authenticated;
+grant select (id, de_profesional, a_profesional, paciente_id, motivo, estado, creado_en, respondida_en,
+              con_resumen, resumen_autorizado_en, resumen_rechazado_en)
+  on public.derivaciones to authenticated;
+
+-- Texto del resumen. Lo ven quien lo escribió y la paciente; la colega, solo con permiso
+-- de la paciente, y esa lectura queda en la bitácora.
+create function public.resumen_derivacion(p_derivacion uuid) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  d public.derivaciones;
+begin
+  select * into d from public.derivaciones where id = p_derivacion;
+  if not found or auth.uid() is null then return null; end if;
+  if auth.uid() in (d.de_profesional, d.paciente_id) then return d.resumen; end if;
+  if auth.uid() = d.a_profesional and d.resumen is not null and d.resumen_autorizado_en is not null then
+    insert into public.auditoria (actor, accion, tabla, registro, paciente_id, detalle)
+    values (auth.uid(), 'lectura', 'derivaciones', d.id, d.paciente_id,
+            jsonb_build_object('como', 'colega', 'profesional_id', d.de_profesional));
+    return d.resumen;
+  end if;
+  return null;
+end;
+$$;
+revoke execute on function public.resumen_derivacion(uuid) from anon, public;
+grant execute on function public.resumen_derivacion(uuid) to authenticated;
+
+-- La paciente decide si la colega ve el resumen. Si no, el resumen se borra de la derivación
+-- (es una copia: la ficha original sigue con su profesional tratante).
+create function public.responder_resumen_derivacion(p_derivacion uuid, p_autorizar boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  d public.derivaciones;
+begin
+  select * into d from public.derivaciones
+  where id = p_derivacion and paciente_id = auth.uid() and resumen is not null
+    and resumen_autorizado_en is null and resumen_rechazado_en is null
+  for update;
+  if not found then raise exception 'Derivación no encontrada'; end if;
+  if p_autorizar then
+    update public.derivaciones set resumen_autorizado_en = now() where id = d.id;
+  else
+    update public.derivaciones set resumen = null, resumen_rechazado_en = now() where id = d.id;
+  end if;
+  insert into public.auditoria (actor, accion, tabla, registro, paciente_id, detalle)
+  values (auth.uid(), case when p_autorizar then 'autorizar_resumen' else 'rechazar_resumen' end, 'derivaciones', d.id, d.paciente_id,
+          jsonb_build_object('profesional_id', d.de_profesional,
+                             'nombre', (select nombre from public.profesionales where id = d.a_profesional)));
+end;
+$$;
+revoke execute on function public.responder_resumen_derivacion(uuid, boolean) from anon, public;
+grant execute on function public.responder_resumen_derivacion(uuid, boolean) to authenticated;
+
 -- Registro de accesos ---------------------------------------------------------------------
 -- Sin p_paciente: la paciente ve todo lo que se hizo con sus fichas y sus permisos.
 -- Con p_paciente: la profesional ve los accesos a la ficha que ella lleva de esa paciente.
@@ -277,11 +339,14 @@ begin
       end as ficha
     from public.auditoria au
     where au.paciente_id = v_paciente
-      and (au.tabla in ('fichas', 'atenciones') or (v_pro is null and au.tabla = 'autorizaciones_ficha'))
+      and (au.tabla in ('fichas', 'atenciones')
+           or (v_pro is null and au.tabla = 'autorizaciones_ficha')
+           or (au.tabla = 'derivaciones' and au.accion in ('lectura', 'autorizar_resumen', 'rechazar_resumen')))
   )
   select x.en,
     case
       when x.tabla = 'autorizaciones_ficha' then x.accion
+      when x.tabla = 'derivaciones' then case when x.accion = 'lectura' then 'lectura_resumen' else x.accion end
       when x.tabla = 'atenciones' then 'registro_atencion'
       when x.accion = 'insert' then 'creacion'
       when x.accion = 'update' then 'edicion'
@@ -289,13 +354,14 @@ begin
     end,
     case
       when x.tabla = 'autorizaciones_ficha' then case when x.actor = v_paciente then 'titular' else 'tercero' end
+      when x.tabla = 'derivaciones' and x.accion <> 'lectura' then 'titular'
       else coalesce(x.detalle->>'como', case when x.actor = x.pro then 'profesional' when x.actor = v_paciente then 'titular' else 'tercero' end)
     end,
     x.actor,
     coalesce((select p.nombre from public.perfiles p where p.id = x.actor), 'Cuenta eliminada'),
     x.ficha, x.pro,
     (select pr.nombre from public.profesionales pr where pr.id = x.pro),
-    case when x.tabla = 'autorizaciones_ficha' then x.detalle->>'nombre' end
+    case when x.tabla in ('autorizaciones_ficha', 'derivaciones') then x.detalle->>'nombre' end
   from filas x
   where v_pro is null or x.pro = v_pro
   order by x.en desc
