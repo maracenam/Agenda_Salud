@@ -34,7 +34,10 @@ async function Encabezado() {
               {esPro ? (
                 <Link href="/panel" className={enlaceNav}>Mi agenda</Link>
               ) : (
-                <Link href="/mis-citas" className={enlaceNav}>Mis citas</Link>
+                <>
+                  <Link href="/mis-citas" className={enlaceNav}>Mis citas</Link>
+                  <Link href="/fichas" className={enlaceNav}>Mi ficha</Link>
+                </>
               )}
               <Link href="/cuenta" className={enlaceNav}>{sesion.perfil.nombre.split(" ")[0]}</Link>
               <form action={cerrarSesion}>
@@ -67,6 +70,7 @@ function Pie() {
           <ul className="mt-2 space-y-1.5 text-marca-100">
             <li><Link className="hover:text-white hover:underline" href="/profesionales">Buscar profesional</Link></li>
             <li><Link className="hover:text-white hover:underline" href="/mis-citas">Mis citas</Link></li>
+            <li><Link className="hover:text-white hover:underline" href="/fichas">Mi ficha clínica</Link></li>
           </ul>
         </div>
         <div>

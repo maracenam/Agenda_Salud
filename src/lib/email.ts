@@ -258,3 +258,26 @@ export function correosDerivacion(d: DerivacionAviso): Email[] {
   return lista;
 }
 export type { DerivacionAviso };
+
+/** Ley 20.584: invitación a un tercero que la paciente autorizó a ver su ficha. */
+export function correoAutorizacion(d: { para: string; nombre: string; paciente: string; token: string; alcance: string | null }): Email {
+  const url = `${SITIO}/fichas/aceptar?t=${d.token}`;
+  return {
+    para: d.para,
+    asunto: limpiarAsunto(`${d.paciente} te autorizó a ver su ficha clínica`),
+    html: plantilla(
+      "Te autorizaron a ver una ficha clínica",
+      `<p>Hola ${esc(d.nombre)},</p><p><b>${esc(d.paciente)}</b> te autorizó a ver ${d.alcance ? `su ficha clínica con ${esc(d.alcance)}` : "sus fichas clínicas"} en Agenda Salud.</p>` +
+        `<p>Para aceptar, entra o crea tu cuenta con este mismo correo. El enlace vence en 14 días y solo sirve una vez.</p>` +
+        `<p style="color:#6b6070;font-size:14px">Es información reservada (Ley 20.584): úsala solo para el fin con que te la compartieron. Cada vez que abras la ficha queda registrado y ${esc(d.paciente)} puede quitarte el permiso cuando quiera.</p>`,
+      { texto: "Aceptar y ver la ficha", url },
+    ),
+  };
+}
+
+export function avisarAutorizacion(d: Parameters<typeof correoAutorizacion>[0]) {
+  after(async () => {
+    const r = await enviar(correoAutorizacion(d));
+    if (!r.ok) console.error(`Email de autorización a ${d.para} falló: ${r.error}`);
+  });
+}

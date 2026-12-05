@@ -11,6 +11,9 @@ import { admitirPrevios, camposRetirados, visible } from "@/lib/plantillas";
 import { requerirProfesional } from "@/lib/sesion";
 import { derivarPaciente, guardarFicha, registrarAtencion } from "../../acciones";
 import { Formulario } from "@/components/formulario";
+import { valorLegible, valorSuelto } from "@/lib/valores-ficha";
+import type { Acceso } from "@/lib/accesos";
+import { RegistroAccesos } from "@/app/fichas/registro-accesos";
 
 export const metadata = { title: "Ficha clínica" };
 
@@ -62,18 +65,6 @@ function anchoCampo(c: Campo) {
   return "col-span-2";
 }
 
-/** Valor de un campo retirado, sin saber su tipo: fechas y decimales a la chilena. */
-function valorSuelto(v: Datos[string]) {
-  if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return formatoFechaCorta(v + "T12:00:00");
-  return String(v).replace(/^(-?\d+)\.(\d+)$/, "$1,$2");
-}
-
-function valorLegible(c: Campo, v: Datos[string]) {
-  if (c.tipo === "fecha" && typeof v === "string") return formatoFechaCorta(v + "T12:00:00");
-  if (c.tipo === "numero") return `${String(v).replace(".", ",")}${c.unidad ? ` ${c.unidad}` : ""}`;
-  return String(v);
-}
-
 export default async function FichaPaciente({ params, searchParams }: PageProps<"/panel/pacientes/[id]">) {
   const { id: pacienteId } = await params;
   const sp = await searchParams;
@@ -91,6 +82,10 @@ export default async function FichaPaciente({ params, searchParams }: PageProps<
   if (!paciente || !citas?.length) notFound();
   // RNF-28: cada apertura de la ficha queda en la bitácora de auditoría.
   await supabase.rpc("registrar_lectura_ficha", { p_paciente: pacienteId });
+  // Ley 20.584: quién abrió o escribió esta ficha (ella, la paciente o alguien autorizado).
+  const { data: acc } = await supabase.rpc("accesos_ficha", { p_paciente: pacienteId, p_limite: 30 });
+  const accesos = (acc ?? []) as Acceso[];
+  const deTerceros = accesos.filter((a) => a.como !== "profesional").length;
 
   const f = ficha as Ficha | null;
   const modulo = moduloDe(plantilla.slug);
@@ -328,6 +323,22 @@ export default async function FichaPaciente({ params, searchParams }: PageProps<
               <button className="btn w-full">Enviar derivación</button>
               <p className="text-sm text-slate-600">La paciente recibe un email con el enlace para reservar con tu colega.</p>
             </Formulario>
+          </details>
+
+          <details className="group" open={deTerceros > 0 || undefined}>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 group-open:rounded-b-none group-open:border-b-0 [&::-webkit-details-marker]:hidden">
+              <span>
+                <span className="subtitulo block">Registro de accesos</span>
+                <span className="text-sm text-slate-600">
+                  {deTerceros > 0 ? `${deTerceros} ${deTerceros === 1 ? "acceso" : "accesos"} de la paciente o alguien que ella autorizó` : "Solo tú has abierto esta ficha"}
+                </span>
+              </span>
+              <span className="text-sm font-semibold text-marca-700 group-open:hidden">Ver</span>
+              <span className="hidden text-sm font-semibold text-slate-600 group-open:inline">Cerrar</span>
+            </summary>
+            <div className="[&_ol]:rounded-t-none">
+              <RegistroAccesos accesos={accesos} yo={id} conFicha={false} vacio="Sin accesos registrados." />
+            </div>
           </details>
 
           <section className="rounded-xl border border-slate-200 bg-white">

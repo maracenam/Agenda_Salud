@@ -16,12 +16,13 @@ export const metadata: Metadata = {
 const QUIEN_VE = [
   { quien: "Tú", ve: "Las fichas, atenciones y citas de tus pacientes. Solo las tuyas." },
   { quien: "Otra profesional o profesional", ve: "Nada de tus pacientes. Si derivas a alguien, quien lo recibe ve sus datos de contacto y el motivo que escribiste, no tu ficha." },
-  { quien: "Tu paciente", ve: "Sus propias citas y los datos de su cuenta." },
+  { quien: "Tu paciente", ve: "Sus citas, los datos de su cuenta y, en solo lectura, la ficha que llevas de ella y su historial de atenciones." },
+  { quien: "Alguien que tu paciente autorice", ve: "Solo lectura de la ficha que ella eligió compartir, mientras no le quite el permiso. Debe aceptar una invitación enviada a su correo." },
   { quien: "Cualquier visitante", ve: "Solo tu perfil público: nombre, especialidad, prestaciones, horas libres y teléfono de consulta." },
 ];
 
 const LEYES = [
-  { ley: "Ley 20.584", pide: "Que la ficha sea reservada y se conserve al menos 15 años.", hace: "Solo tú accedes a tus fichas, y la plataforma no permite borrar fichas ni atenciones, ni siquiera al eliminar una cuenta." },
+  { ley: "Ley 20.584", pide: "Que la ficha sea reservada y se conserve al menos 15 años.", hace: "Solo acceden tú, tu paciente y quien ella autorice. Cada apertura queda registrada y tanto tú como ella ven quién abrió la ficha y cuándo. La plataforma no permite borrar fichas ni atenciones, ni siquiera al eliminar una cuenta." },
   { ley: "Decreto 41 de 2012", pide: "Que cada registro tenga autor y fecha, y que una corrección no borre lo anterior.", hace: "La base de datos pone tu identidad y la hora en cada registro. Las atenciones no se sobrescriben y cada corrección de la ficha guarda la versión anterior." },
   { ley: "Ley 21.719", pide: "Medidas de seguridad para los datos sensibles, y que quien los procesa por ti lo haga solo para ese fin.", hace: "Tú eres responsable de los datos; Agenda Salud los procesa por cuenta tuya, solo para darte el servicio." },
 ];
@@ -57,7 +58,7 @@ export default function Seguridad() {
       </p>
 
       <div className="mt-12">
-        <Bloque id="quien" titulo="Solo tú ves tus fichas">
+        <Bloque id="quien" titulo="Solo quien corresponde ve cada ficha">
           <Filas filas={QUIEN_VE.map((x) => ({ a: x.quien, b: x.ve }))} />
           <p>
             Estas reglas no dependen de la pantalla: están escritas en la propia base de datos. Aunque alguien intentara pedir los datos por fuera de la página, la base le respondería sin filas.
