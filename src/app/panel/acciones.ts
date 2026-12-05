@@ -148,6 +148,8 @@ export async function guardarLugar(formData: FormData) {
     : await supabase.from("lugares").insert({ ...v.datos, profesional_id: id });
   if (error) return fallo(error.code === "23505" ? "Ya tienes un lugar con ese nombre." : mensajeError(error), error.code === "23505" ? "nombre" : undefined);
   revalidatePath("/panel", "layout");
+  // Desde Mi perfil no se navega: la profesional puede tener el perfil a medio escribir.
+  if (formData.get("desde") === "perfil") return { ok: lugarId ? "Lugar guardado." : "Lugar agregado." };
   volver("/panel/horarios", "ok", lugarId ? "Lugar guardado." : `Lugar agregado. Ahora elígelo y arrastra sobre la semana para marcar cuándo atiendes ahí.`);
 }
 
